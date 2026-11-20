@@ -77,36 +77,39 @@ class WebApiTest(unittest.TestCase):
 
         client = TestClient(self.app)
         stages = client.get("/api/knowledge/stages").json()
-        self.assertEqual(7, len(stages))
+        self.assertEqual(11, len(stages))
         self.assertEqual(
-            ["function-definition", "hara-analysis", "safety-goal", "tsr-authoring",
-             "fsr-authoring", "software-architecture", "verification-testing"],
+            ["sw-tailoring", "sw-safety-plan", "sw-tool-confidence",
+             "sw-safety-requirements", "sw-safety-analysis", "sw-safety-architecture",
+             "sw-unit-design", "sw-unit-verification", "sw-integration-testing",
+             "sw-qualification-testing", "sw-support-process"],
             [row["id"] for row in stages],
         )
-        self.assertIn("hara-analysis", [row["id"] for row in stages])
 
-        hara = client.get("/api/knowledge/stages/hara-analysis").json()
-        self.assertEqual("hara_engineer", hara["agent_id"])
+        requirements = client.get("/api/knowledge/stages/sw-safety-requirements").json()
+        self.assertEqual("fsr_engineer", requirements["agent_id"])
         self.assertEqual(
-            ["gd-hara-analysis", "tp-hara-worksheet", "tp-function-model"],
-            hara["skill"]["uses"],
+            ["gd-sw-safety-requirements", "tp-sw-requirements-list"],
+            requirements["skill"]["uses"],
         )
-        self.assertTrue(hara["skill"]["pitfalls"])
-        self.assertTrue(hara["skill"]["jumps"])
-        self.assertFalse(hara["skill"]["is_template"])
+        self.assertTrue(requirements["skill"]["pitfalls"])
+        self.assertTrue(requirements["skill"]["jumps"])
+        self.assertFalse(requirements["skill"]["is_template"])
 
-        template_stage = client.get("/api/knowledge/stages/tsr-authoring").json()
+        template_stage = client.get("/api/knowledge/stages/sw-tool-confidence").json()
         self.assertTrue(template_stage["skill"]["is_template"])
 
-        pack = client.get("/api/knowledge/stages/fsr-authoring/context-pack").json()
+        pack = client.get(
+            "/api/knowledge/stages/sw-safety-requirements/context-pack"
+        ).json()
         self.assertEqual(2, len(pack["guides"]))
         self.assertTrue(all(guide["content"] for guide in pack["guides"]))
-        self.assertEqual("tsr-authoring", pack["upstream"][0]["id"])
+        self.assertEqual("sw-safety-plan", pack["upstream"][0]["id"])
         self.assertIn("覆盖", pack["skill_coverage_note"])
 
-        guide = client.get("/api/knowledge/guides/gd-hara-analysis").json()
-        self.assertIn("HARA", guide["title"])
-        self.assertIn("ASIL", guide["content"])
+        guide = client.get("/api/knowledge/guides/gd-sw-safety-analysis").json()
+        self.assertIn("安全分析", guide["title"])
+        self.assertIn("ISO 26262", guide["content"])
 
         missing = client.get("/api/knowledge/stages/not-a-stage")
         self.assertEqual(409, missing.status_code)

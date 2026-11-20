@@ -1,0 +1,25 @@
+{
+  "id": "sw_safety_analysis_engineer",
+  "title": "软件安全分析 Engineer",
+  "role": "engineer",
+  "kind": "llm",
+  "business": "按 Part 9 执行软件安全分析：FMEA/FTA/DFA 选型与执行、要素共存与 ASIL 分解论证，输出安全分析报告并把安全机制回填软件安全需求。",
+  "consumes": ["sw_safety_requirements", "architecture_allocation"],
+  "produces": ["sw_safety_analysis_report"],
+  "output_schema": null,
+  "knowledge_scopes": ["company_process", "company_template"],
+  "skills": ["functional-safety-knowledge"],
+  "tools": ["knowledge.retrieve_evidence", "knowledge.graph", "artifact.read"],
+  "deterministic_checks": ["unique_ids"],
+  "approval_required": true,
+  "api": {
+    "default_provider": "openai_compatible",
+    "default_model": "",
+    "provider_env": "FS_AGENT_SW_ANALYSIS_PROVIDER",
+    "base_url_env": "FS_AGENT_SW_ANALYSIS_BASE_URL",
+    "api_key_env": "FS_AGENT_SW_ANALYSIS_API_KEY",
+    "model_env": "FS_AGENT_SW_ANALYSIS_MODEL",
+    "temperature": 0.1,
+    "timeout_seconds": 240
+  }
+}

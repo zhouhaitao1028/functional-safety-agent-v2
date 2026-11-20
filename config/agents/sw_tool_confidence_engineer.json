@@ -1,0 +1,25 @@
+{
+  "id": "sw_tool_confidence_engineer",
+  "title": "软件开发环境及工具评估鉴定 Engineer",
+  "role": "engineer",
+  "kind": "llm",
+  "business": "按 Part 8 §11 执行开发环境与工具置信度评估：TI/TD 评级、TCL 判定与鉴定方法选择，输出工具评估鉴定表并管控工具版本。",
+  "consumes": ["software_safety_plan"],
+  "produces": ["tool_qualification_report"],
+  "output_schema": null,
+  "knowledge_scopes": ["company_process", "company_template"],
+  "skills": ["functional-safety-knowledge"],
+  "tools": ["knowledge.retrieve_evidence", "knowledge.graph", "artifact.read"],
+  "deterministic_checks": ["unique_ids"],
+  "approval_required": true,
+  "api": {
+    "default_provider": "openai_compatible",
+    "default_model": "",
+    "provider_env": "FS_AGENT_SW_TOOL_PROVIDER",
+    "base_url_env": "FS_AGENT_SW_TOOL_BASE_URL",
+    "api_key_env": "FS_AGENT_SW_TOOL_API_KEY",
+    "model_env": "FS_AGENT_SW_TOOL_MODEL",
+    "temperature": 0.1,
+    "timeout_seconds": 240
+  }
+}

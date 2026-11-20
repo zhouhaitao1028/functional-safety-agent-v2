@@ -1,0 +1,25 @@
+{
+  "id": "sw_tailoring_manager",
+  "title": "项目裁剪和变更影响管理 Engineer",
+  "role": "engineer",
+  "kind": "llm",
+  "business": "按 Part 6 §5 执行项目级裁剪与变更影响分析：逐条款裁定软件安全活动适用性，沿追溯链识别变更影响范围并给出返工与重验证结论。",
+  "consumes": ["safety_goals", "tsr_specification"],
+  "produces": ["tailoring_plan"],
+  "output_schema": null,
+  "knowledge_scopes": ["company_process", "company_template"],
+  "skills": ["functional-safety-knowledge"],
+  "tools": ["knowledge.retrieve_evidence", "knowledge.graph", "artifact.read"],
+  "deterministic_checks": ["unique_ids"],
+  "approval_required": true,
+  "api": {
+    "default_provider": "openai_compatible",
+    "default_model": "",
+    "provider_env": "FS_AGENT_SW_TAILORING_PROVIDER",
+    "base_url_env": "FS_AGENT_SW_TAILORING_BASE_URL",
+    "api_key_env": "FS_AGENT_SW_TAILORING_API_KEY",
+    "model_env": "FS_AGENT_SW_TAILORING_MODEL",
+    "temperature": 0.1,
+    "timeout_seconds": 240
+  }
+}

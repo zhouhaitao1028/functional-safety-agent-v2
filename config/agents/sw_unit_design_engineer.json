@@ -1,0 +1,25 @@
+{
+  "id": "sw_unit_design_engineer",
+  "title": "软件单元设计与实现 Engineer",
+  "role": "engineer",
+  "kind": "llm",
+  "business": "按 Part 6 §8 执行软件单元详细设计与编码/建模实现：单元划分、设计描述、编码/建模规范符合性与静态验证，保持单元到安全需求追溯。",
+  "consumes": ["architecture_allocation", "sw_safety_requirements"],
+  "produces": ["unit_design"],
+  "output_schema": null,
+  "knowledge_scopes": ["company_process", "company_template"],
+  "skills": ["functional-safety-knowledge"],
+  "tools": ["knowledge.retrieve_evidence", "knowledge.graph", "artifact.read"],
+  "deterministic_checks": ["unique_ids"],
+  "approval_required": true,
+  "api": {
+    "default_provider": "openai_compatible",
+    "default_model": "",
+    "provider_env": "FS_AGENT_SW_UNIT_DESIGN_PROVIDER",
+    "base_url_env": "FS_AGENT_SW_UNIT_DESIGN_BASE_URL",
+    "api_key_env": "FS_AGENT_SW_UNIT_DESIGN_API_KEY",
+    "model_env": "FS_AGENT_SW_UNIT_DESIGN_MODEL",
+    "temperature": 0.1,
+    "timeout_seconds": 240
+  }
+}

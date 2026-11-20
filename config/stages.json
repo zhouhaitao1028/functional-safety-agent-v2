@@ -1,151 +1,111 @@
 {
   "stages": [
     {
-      "id": "function-definition",
-      "name": "功能定义",
+      "id": "sw-tailoring",
+      "name": "项目裁剪和变更影响管理",
       "order": 1,
-      "description": "从需求、架构和场景资料中提取功能、边界、状态、接口与运行场景，形成后续 HARA 分析的功能输入。",
-      "agent_id": "function_model_engineer",
-      "skill_id": "stage-function-definition",
-      "produces": "function_model",
+      "description": "项目级裁剪与变更影响分析，界定迭代式开发对软件安全活动的影响范围（Part 6 §5）。",
+      "agent_id": "sw_tailoring_manager",
+      "skill_id": "stage-sw-tailoring",
+      "produces": "tailoring_plan",
       "upstream": [],
-      "downstream": ["hara-analysis"],
+      "downstream": ["sw-safety-plan"],
       "guides": [
         {
-          "id": "gd-function-definition",
-          "title": "功能定义编写指南",
+          "id": "gd-sw-tailoring",
+          "title": "项目裁剪与变更影响分析指南",
           "kind": "guide",
-          "file": "knowledge_assets/function-definition/功能定义编写指南.md"
+          "file": "knowledge_assets/software/00_项目裁剪和变更影响管理/项目裁剪与变更影响分析指南.md"
         },
         {
-          "id": "tp-function-model",
-          "title": "功能清单模板",
+          "id": "tp-sw-tailoring",
+          "title": "裁剪决策记录模板",
           "kind": "template",
-          "file": "knowledge_assets/function-definition/功能清单模板.md"
+          "file": "knowledge_assets/software/00_项目裁剪和变更影响管理/裁剪决策记录模板.md"
         }
       ],
       "rag_documents": [
-        "legacy-company-functional-safety-assets",
-        "vehicle-domain-seed",
-        "legacy-8f90fa173c431d18b511",
-        "legacy-1153cdb74adbce8a0c3b",
-        "legacy-72e42cea296a060c8dc0",
-        "legacy-619b2e91eaf0189725aa",
-        "legacy-dabaa1c0eba1193b5193",
-        "legacy-cf1adbe0f8ee110c2a4d",
-        "legacy-372143919145c98fff7a",
-        "legacy-3018ab5cfa0d0f838016",
-        "legacy-88426f0d99600e20c847",
-        "legacy-93cebf7530ddb732ee5c",
-        "legacy-5e0d0e99b85f7316f6c0",
-        "legacy-5b801444b911be96b383",
-        "legacy-408247d2ae188cb14209",
-        "legacy-ff1e474988b390da5952"
+        "legacy-company-functional-safety-assets"
       ]
     },
     {
-      "id": "hara-analysis",
-      "name": "HARA 分析",
+      "id": "sw-safety-plan",
+      "name": "软件安全计划管理",
       "order": 2,
-      "description": "对功能定义中的运行场景做危害识别与风险评估，给出 S/E/C 候选与依据；ASIL 等级由确定性规则计算。",
-      "agent_id": "hara_engineer",
-      "skill_id": "stage-hara-analysis",
-      "produces": "hara_assessment",
-      "upstream": ["function-definition"],
-      "downstream": ["safety-goal"],
+      "description": "软件安全开发计划、确认评审与安全档案管理（Part 2 软件子集）。",
+      "agent_id": "sw_safety_plan_engineer",
+      "skill_id": "stage-sw-safety-plan",
+      "produces": "software_safety_plan",
+      "upstream": ["sw-tailoring"],
+      "downstream": ["sw-tool-confidence", "sw-safety-requirements", "sw-support-process"],
       "guides": [
         {
-          "id": "gd-hara-analysis",
-          "title": "HARA 分析指南",
+          "id": "gd-sw-safety-plan",
+          "title": "软件安全计划编写指南",
           "kind": "guide",
-          "file": "knowledge_assets/hara-analysis/HARA分析指南.md"
+          "file": "knowledge_assets/software/01_软件安全计划管理/软件安全计划编写指南.md"
         },
         {
-          "id": "tp-hara-worksheet",
-          "title": "HARA 评估表模板",
+          "id": "tp-sw-safety-plan",
+          "title": "软件安全计划模板",
           "kind": "template",
-          "file": "knowledge_assets/hara-analysis/HARA评估表模板.md"
+          "file": "knowledge_assets/software/01_软件安全计划管理/软件安全计划模板.md"
         }
       ],
       "rag_documents": [
-        "hara-scenario-seed",
-        "asil-matrix-initial"
+        "legacy-company-functional-safety-assets"
       ]
     },
     {
-      "id": "safety-goal",
-      "name": "安全目标",
+      "id": "sw-tool-confidence",
+      "name": "软件开发环境及工具评估鉴定",
       "order": 3,
-      "description": "从已确认的 HARA 结果导出安全目标、安全状态和容错时间要求候选。",
-      "agent_id": "safety_goal_engineer",
-      "skill_id": "stage-safety-goal",
-      "produces": "safety_goals",
-      "upstream": ["hara-analysis"],
-      "downstream": ["tsr-authoring"],
+      "description": "软件开发环境、编码/建模规范与软件工具置信度评估鉴定（Part 8 §11）。",
+      "agent_id": "sw_tool_confidence_engineer",
+      "skill_id": "stage-sw-tool-confidence",
+      "produces": "tool_qualification_report",
+      "upstream": ["sw-safety-plan"],
+      "downstream": ["sw-safety-requirements"],
       "guides": [
         {
-          "id": "gd-safety-goal",
-          "title": "安全目标编写指南",
+          "id": "gd-sw-tool-confidence",
+          "title": "开发环境与工具置信度指南",
           "kind": "guide",
-          "file": "knowledge_assets/safety-goal/安全目标编写指南.md"
+          "file": "knowledge_assets/software/02_软件开发环境及工具评估鉴定/开发环境与工具置信度指南.md"
+        },
+        {
+          "id": "tp-sw-tool-evaluation",
+          "title": "工具评估鉴定表模板",
+          "kind": "template",
+          "file": "knowledge_assets/software/02_软件开发环境及工具评估鉴定/工具评估鉴定表模板.md"
         }
       ],
       "rag_documents": [
-        "asil-matrix-initial",
-        "hara-scenario-seed",
-        "legacy-dabaa1c0eba1193b5193"
+        "legacy-company-functional-safety-assets"
       ]
     },
     {
-      "id": "tsr-authoring",
-      "name": "技术安全需求（TSR）",
+      "id": "sw-safety-requirements",
+      "name": "软件安全需求",
       "order": 4,
-      "description": "把安全目标细化为技术安全需求，校验结构、ASIL、来源和 ID 唯一性。",
-      "agent_id": "tsr_ingestion_validator",
-      "skill_id": "stage-tsr-authoring",
-      "produces": "tsr_specification",
-      "upstream": ["safety-goal"],
-      "downstream": ["fsr-authoring"],
-      "guides": [
-        {
-          "id": "gd-tsr-authoring",
-          "title": "TSR 编写指南",
-          "kind": "guide",
-          "file": "knowledge_assets/tsr-authoring/TSR编写指南.md"
-        },
-        {
-          "id": "tp-tsr-list",
-          "title": "TSR 需求清单模板",
-          "kind": "template",
-          "file": "knowledge_assets/tsr-authoring/TSR需求清单模板.md"
-        }
-      ],
-      "rag_documents": [
-        "legacy-dabaa1c0eba1193b5193"
-      ]
-    },
-    {
-      "id": "fsr-authoring",
-      "name": "软件安全需求（FSR）",
-      "order": 5,
-      "description": "依据已批准 TSR 和软件需求分析指导手册导出可验证 FSR，保持上级需求追溯；无法确定的字段必须写 TBD。",
+      "description": "由技术安全需求（TSR）导出软件安全需求规范及其验证评审（Part 6 §6）；无法确定的字段必须写 TBD。",
       "agent_id": "fsr_engineer",
-      "skill_id": "stage-fsr-authoring",
-      "produces": "fsr_specification",
-      "upstream": ["tsr-authoring"],
-      "downstream": ["software-architecture"],
+      "skill_id": "stage-sw-safety-requirements",
+      "produces": "sw_safety_requirements",
+      "upstream": ["sw-safety-plan", "sw-tool-confidence"],
+      "downstream": ["sw-safety-analysis", "sw-safety-architecture"],
       "guides": [
         {
-          "id": "gd-fsr-authoring",
-          "title": "FSR 导出指南",
+          "id": "gd-sw-safety-requirements",
+          "title": "软件安全需求导出指南",
           "kind": "guide",
-          "file": "knowledge_assets/fsr-authoring/FSR导出指南.md"
+          "file": "knowledge_assets/software/03_软件安全需求/软件安全需求导出指南.md"
         },
         {
-          "id": "tp-fsr-list",
-          "title": "FSR 清单模板",
+          "id": "tp-sw-requirements-list",
+          "title": "软件安全需求清单模板",
           "kind": "template",
-          "file": "knowledge_assets/fsr-authoring/FSR清单模板.md"
+          "file": "knowledge_assets/software/03_软件安全需求/软件安全需求清单模板.md"
         }
       ],
       "rag_documents": [
@@ -158,21 +118,55 @@
       ]
     },
     {
-      "id": "software-architecture",
-      "name": "软件架构设计",
-      "order": 6,
-      "description": "将 FSR 分配到软件架构元素，保持 TSR→FSR→架构元素的双向追溯。",
-      "agent_id": "ssr_derivation_engineer",
-      "skill_id": "stage-software-architecture",
-      "produces": "architecture_allocation",
-      "upstream": ["fsr-authoring"],
-      "downstream": ["verification-testing"],
+      "id": "sw-safety-analysis",
+      "name": "软件安全分析",
+      "order": 5,
+      "description": "要素共存、ASIL 分解与 FMEA/FTA/DFA 软件安全分析及分析报告（Part 9）。",
+      "agent_id": "sw_safety_analysis_engineer",
+      "skill_id": "stage-sw-safety-analysis",
+      "produces": "sw_safety_analysis_report",
+      "upstream": ["sw-safety-requirements"],
+      "downstream": ["sw-safety-architecture"],
       "guides": [
         {
-          "id": "gd-software-architecture",
-          "title": "软件架构设计安全指南",
+          "id": "gd-sw-safety-analysis",
+          "title": "软件安全分析方法指南",
           "kind": "guide",
-          "file": "knowledge_assets/software-architecture/软件架构设计安全指南.md"
+          "file": "knowledge_assets/software/04_软件安全分析/软件安全分析方法指南.md"
+        },
+        {
+          "id": "tp-sw-safety-analysis",
+          "title": "软件安全分析报告模板",
+          "kind": "template",
+          "file": "knowledge_assets/software/04_软件安全分析/软件安全分析报告模板.md"
+        }
+      ],
+      "rag_documents": [
+        "legacy-company-functional-safety-assets"
+      ]
+    },
+    {
+      "id": "sw-safety-architecture",
+      "name": "软件安全架构",
+      "order": 6,
+      "description": "软件安全架构设计规范及架构设计验证评审，保持需求到架构元素的双向追溯（Part 6 §7）。",
+      "agent_id": "ssr_derivation_engineer",
+      "skill_id": "stage-sw-safety-architecture",
+      "produces": "architecture_allocation",
+      "upstream": ["sw-safety-requirements", "sw-safety-analysis"],
+      "downstream": ["sw-unit-design"],
+      "guides": [
+        {
+          "id": "gd-sw-safety-architecture",
+          "title": "软件安全架构设计指南",
+          "kind": "guide",
+          "file": "knowledge_assets/software/05_软件安全架构/软件安全架构设计指南.md"
+        },
+        {
+          "id": "tp-sw-architecture-spec",
+          "title": "软件安全架构设计规范模板",
+          "kind": "template",
+          "file": "knowledge_assets/software/05_软件安全架构/软件安全架构设计规范模板.md"
         }
       ],
       "rag_documents": [
@@ -209,27 +203,55 @@
       ]
     },
     {
-      "id": "verification-testing",
-      "name": "测试（组件/集成/系统）",
+      "id": "sw-unit-design",
+      "name": "软件单元设计与实现",
       "order": 7,
-      "description": "按组件、集成、系统三层设计测试用例，校验需求覆盖率与追溯完整性。",
-      "agent_id": "traceability_validator",
-      "skill_id": "stage-verification-testing",
-      "produces": "test_specification",
-      "upstream": ["software-architecture"],
-      "downstream": [],
+      "description": "软件单元详细设计与编码/建模实现及评审（Part 6 §8）。",
+      "agent_id": "sw_unit_design_engineer",
+      "skill_id": "stage-sw-unit-design",
+      "produces": "unit_design",
+      "upstream": ["sw-safety-architecture"],
+      "downstream": ["sw-unit-verification"],
       "guides": [
         {
-          "id": "gd-verification-testing",
-          "title": "测试用例设计指南",
+          "id": "gd-sw-unit-design",
+          "title": "软件单元设计指南",
           "kind": "guide",
-          "file": "knowledge_assets/verification-testing/测试用例设计指南.md"
+          "file": "knowledge_assets/software/06_软件单元设计与实现/软件单元设计指南.md"
         },
         {
-          "id": "tp-test-case",
-          "title": "测试用例模板",
+          "id": "tp-sw-unit-design",
+          "title": "软件单元详细设计模板",
           "kind": "template",
-          "file": "knowledge_assets/verification-testing/测试用例模板.md"
+          "file": "knowledge_assets/software/06_软件单元设计与实现/软件单元详细设计模板.md"
+        }
+      ],
+      "rag_documents": [
+        "legacy-company-functional-safety-assets"
+      ]
+    },
+    {
+      "id": "sw-unit-verification",
+      "name": "软件单元验证与测试",
+      "order": 8,
+      "description": "单元验证计划策略、测试规范与测试报告，覆盖率目标按 ASIL 确定（Part 6 §9）。",
+      "agent_id": "traceability_validator",
+      "skill_id": "stage-sw-unit-verification",
+      "produces": "unit_test_specification",
+      "upstream": ["sw-unit-design"],
+      "downstream": ["sw-integration-testing"],
+      "guides": [
+        {
+          "id": "gd-sw-unit-verification",
+          "title": "软件单元验证指南",
+          "kind": "guide",
+          "file": "knowledge_assets/software/07_软件单元验证与测试/软件单元验证指南.md"
+        },
+        {
+          "id": "tp-sw-unit-test",
+          "title": "软件单元测试用例模板",
+          "kind": "template",
+          "file": "knowledge_assets/software/07_软件单元验证与测试/软件单元测试用例模板.md"
         }
       ],
       "rag_documents": [
@@ -255,6 +277,132 @@
         "legacy-35043de818cbc8a634da",
         "legacy-c92b37f4528261e458c1",
         "legacy-8813b0a76c781dd9de72"
+      ]
+    },
+    {
+      "id": "sw-integration-testing",
+      "name": "软件集成测试",
+      "order": 9,
+      "description": "集成测试计划策略、测试规范与测试报告，覆盖接口、安全机制、时序与资源（Part 6 §10）。",
+      "agent_id": "traceability_validator",
+      "skill_id": "stage-sw-integration-testing",
+      "produces": "integration_test_report",
+      "upstream": ["sw-unit-verification"],
+      "downstream": ["sw-qualification-testing"],
+      "guides": [
+        {
+          "id": "gd-sw-integration-testing",
+          "title": "软件集成测试指南",
+          "kind": "guide",
+          "file": "knowledge_assets/software/08_软件集成测试/软件集成测试指南.md"
+        },
+        {
+          "id": "tp-sw-integration-test",
+          "title": "软件集成测试用例模板",
+          "kind": "template",
+          "file": "knowledge_assets/software/08_软件集成测试/软件集成测试用例模板.md"
+        }
+      ],
+      "rag_documents": [
+        "legacy-445327060687dfee38f0",
+        "legacy-b7bb6c27afdc73395ed2",
+        "legacy-20ca3417f2b3e4a93065",
+        "legacy-65ea6d26537f89098830",
+        "legacy-ac3cf84318dfbbe185cb",
+        "legacy-dc458972ba36aca2d3db",
+        "legacy-e43eae21b0034f7cd6e6",
+        "legacy-cea731664668a877dde8",
+        "legacy-24741425a0062f317ad9",
+        "legacy-7f605021e3adb688337d",
+        "legacy-330caec2d58c7e40ed55",
+        "legacy-fa9588007901e1362143",
+        "legacy-bf60c257c3cc0f837461",
+        "legacy-f7253b310069ba28973e",
+        "legacy-8daae35f7df07737017a",
+        "legacy-ea39f386fae922b31198",
+        "legacy-a56f8295afa807edfd14",
+        "legacy-ecbcdbf831e6c5b94cd9",
+        "legacy-e5307777afe815692997",
+        "legacy-35043de818cbc8a634da",
+        "legacy-c92b37f4528261e458c1",
+        "legacy-8813b0a76c781dd9de72"
+      ]
+    },
+    {
+      "id": "sw-qualification-testing",
+      "name": "软件安全需求(合格)测试",
+      "order": 10,
+      "description": "嵌入式软件测试，验证软件安全需求的满足性并输出符合性清单（Part 6 §11）。",
+      "agent_id": "traceability_validator",
+      "skill_id": "stage-sw-qualification-testing",
+      "produces": "qualification_test_report",
+      "upstream": ["sw-integration-testing"],
+      "downstream": [],
+      "guides": [
+        {
+          "id": "gd-sw-qualification-testing",
+          "title": "软件安全需求合格测试指南",
+          "kind": "guide",
+          "file": "knowledge_assets/software/09_软件安全需求(合格)测试/软件安全需求合格测试指南.md"
+        },
+        {
+          "id": "tp-sw-qualification-test",
+          "title": "合格测试报告模板",
+          "kind": "template",
+          "file": "knowledge_assets/software/09_软件安全需求(合格)测试/合格测试报告模板.md"
+        }
+      ],
+      "rag_documents": [
+        "legacy-445327060687dfee38f0",
+        "legacy-b7bb6c27afdc73395ed2",
+        "legacy-20ca3417f2b3e4a93065",
+        "legacy-65ea6d26537f89098830",
+        "legacy-ac3cf84318dfbbe185cb",
+        "legacy-dc458972ba36aca2d3db",
+        "legacy-e43eae21b0034f7cd6e6",
+        "legacy-cea731664668a877dde8",
+        "legacy-24741425a0062f317ad9",
+        "legacy-7f605021e3adb688337d",
+        "legacy-330caec2d58c7e40ed55",
+        "legacy-fa9588007901e1362143",
+        "legacy-bf60c257c3cc0f837461",
+        "legacy-f7253b310069ba28973e",
+        "legacy-8daae35f7df07737017a",
+        "legacy-ea39f386fae922b31198",
+        "legacy-a56f8295afa807edfd14",
+        "legacy-ecbcdbf831e6c5b94cd9",
+        "legacy-e5307777afe815692997",
+        "legacy-35043de818cbc8a634da",
+        "legacy-c92b37f4528261e458c1",
+        "legacy-8813b0a76c781dd9de72"
+      ]
+    },
+    {
+      "id": "sw-support-process",
+      "name": "支持过程",
+      "order": 11,
+      "description": "配置管理、软件配置/标准数据规范与软件组件鉴定等支持过程（Part 8）。",
+      "agent_id": "sw_support_process_engineer",
+      "skill_id": "stage-sw-support-process",
+      "produces": "support_process_records",
+      "upstream": ["sw-safety-plan"],
+      "downstream": [],
+      "guides": [
+        {
+          "id": "gd-sw-support-process",
+          "title": "支持过程指南",
+          "kind": "guide",
+          "file": "knowledge_assets/software/10_支持过程/支持过程指南.md"
+        },
+        {
+          "id": "tp-sw-config-plan",
+          "title": "软件配置管理计划模板",
+          "kind": "template",
+          "file": "knowledge_assets/software/10_支持过程/软件配置管理计划模板.md"
+        }
+      ],
+      "rag_documents": [
+        "legacy-company-functional-safety-assets"
       ]
     }
   ]

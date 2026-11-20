@@ -1,0 +1,25 @@
+{
+  "id": "sw_safety_plan_engineer",
+  "title": "软件安全计划管理 Engineer",
+  "role": "engineer",
+  "kind": "llm",
+  "business": "按 Part 2 软件子集编制软件安全开发计划：活动清单、角色独立性、确认评审方式与安全档案收集约定，并与裁剪矩阵对账。",
+  "consumes": ["tailoring_plan"],
+  "produces": ["software_safety_plan"],
+  "output_schema": null,
+  "knowledge_scopes": ["company_process", "company_template"],
+  "skills": ["functional-safety-knowledge"],
+  "tools": ["knowledge.retrieve_evidence", "knowledge.graph", "artifact.read"],
+  "deterministic_checks": ["unique_ids"],
+  "approval_required": true,
+  "api": {
+    "default_provider": "openai_compatible",
+    "default_model": "",
+    "provider_env": "FS_AGENT_SW_PLAN_PROVIDER",
+    "base_url_env": "FS_AGENT_SW_PLAN_BASE_URL",
+    "api_key_env": "FS_AGENT_SW_PLAN_API_KEY",
+    "model_env": "FS_AGENT_SW_PLAN_MODEL",
+    "temperature": 0.1,
+    "timeout_seconds": 240
+  }
+}

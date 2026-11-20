@@ -1,0 +1,25 @@
+{
+  "id": "sw_support_process_engineer",
+  "title": "支持过程 Engineer",
+  "role": "engineer",
+  "kind": "llm",
+  "business": "按 Part 8 支撑软件安全生命周期：配置基线与变更管理、软件配置/标准数据规范、复用软件组件鉴定与安全档案收集。",
+  "consumes": ["software_safety_plan"],
+  "produces": ["support_process_records"],
+  "output_schema": null,
+  "knowledge_scopes": ["company_process", "company_template"],
+  "skills": ["functional-safety-knowledge"],
+  "tools": ["knowledge.retrieve_evidence", "knowledge.graph", "artifact.read"],
+  "deterministic_checks": ["unique_ids"],
+  "approval_required": true,
+  "api": {
+    "default_provider": "openai_compatible",
+    "default_model": "",
+    "provider_env": "FS_AGENT_SW_SUPPORT_PROVIDER",
+    "base_url_env": "FS_AGENT_SW_SUPPORT_BASE_URL",
+    "api_key_env": "FS_AGENT_SW_SUPPORT_API_KEY",
+    "model_env": "FS_AGENT_SW_SUPPORT_MODEL",
+    "temperature": 0.1,
+    "timeout_seconds": 240
+  }
+}
