@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -26,6 +27,7 @@ DOWNLOAD_DIR = PROJECT_ROOT / "data" / "feishu_downloads"
 POLL_INTERVAL = 3.0
 POLL_TIMEOUT = 900.0
 TERMINAL_STATES = {"completed", "failed", "needs_input", "answered"}
+PATH_PATTERN = re.compile(r"[A-Za-z]:[\\/][^\s\"'，。；]+", re.IGNORECASE)
 
 
 def _load_env() -> tuple[str, str]:
@@ -304,25 +306,54 @@ class FeishuBot:
             return
         project_id = self.backend.ensure_project(chat_id)
         memory = self.backend.working_memory(project_id)
-        if any(key in text for key in ("状态", "进度")):
+        if any(key in text for key in ("状态", "进度")) and not PATH_PATTERN.search(text):
             self.reply_text(
                 message_id,
                 f"当前任务状态：{memory.get('state', '空闲')}\n最近产物：{memory.get('last_overview', '无')}",
             )
             return
-        if "生成" in text and "总览" in text or "对比" in text or "比较" in text:
+        if (
+            "对比" in text
+            or "比较" in text
+            or ("生成" in text and "总览" in text)
+            or PATH_PATTERN.search(text)
+        ):
+            # 含文件路径的消息（如引擎追问"请提供旧表路径"后的回答）原样透传，
+            # 让引擎自己的意图解析去提取路径。
             self._run_generation(chat_id, message_id, project_id, text, input_path="")
             return
         self.reply_text(message_id, HELP_TEXT)
 
     def _handle_file(self, chat_id: str, message_id: str, content: dict) -> None:
         filename = Path(content.get("file_name", "upload.zip")).name
+        suffix = Path(filename).suffix.lower()
         payload = self.download_file(message_id, content.get("file_key", ""))
         DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
         local = DOWNLOAD_DIR / f"{int(time.time())}_{filename}"
         local.write_bytes(payload)
         project_id = self.backend.ensure_project(chat_id)
         server_path = self.backend.upload(project_id, filename, payload)
+        if suffix in (".xlsx", ".xlsm"):
+            memory = self.backend.working_memory(project_id)
+            if memory.get("last_overview"):
+                self.reply_text(
+                    message_id,
+                    f"已收到 {filename}，正在将其作为旧表与最新总览表对比…",
+                )
+                self._run_generation(
+                    chat_id,
+                    message_id,
+                    project_id,
+                    f"对比接口总览表，旧表路径：{server_path}",
+                    input_path="",
+                )
+                return
+            self.reply_text(
+                message_id,
+                f"已收到 {filename}。本会话还没有可对比的最新总览表，先发 zip 接口包"
+                "生成一份，再发这个 xlsx 即可对比。",
+            )
+            return
         self.reply_text(message_id, f"已收到文件 {filename}，开始生成接口总览表…")
         self._run_generation(
             chat_id, message_id, project_id, "生成接口总览表", input_path=server_path
