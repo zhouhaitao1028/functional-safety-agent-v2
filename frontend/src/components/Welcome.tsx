@@ -21,11 +21,6 @@ export function Welcome({ onStarter }: WelcomeProps) {
           <h2 className="bg-gradient-to-r from-foreground to-foreground/60 bg-clip-text text-3xl font-bold tracking-tight text-transparent">
             今天要完成什么功能安全任务？
           </h2>
-          <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-muted-foreground">
-            按 ISO 26262 软件侧 11 个安全活动组织工作：裁剪 → 安全计划 → 工具鉴定
-            → 软件安全需求 → 安全分析 → 安全架构 → 单元设计 → 单元验证 → 集成测试
-            → 合格测试，支持过程贯穿全程。按任务性质选择工作线。
-          </p>
         </div>
 
         <div className="mt-8 grid gap-4 md:grid-cols-2">
@@ -41,12 +36,20 @@ export function Welcome({ onStarter }: WelcomeProps) {
               任务线 A · 报告撰写
             </div>
             <strong className="mt-1 block">按指南模板写报告</strong>
-            <small className="mt-2 block text-xs leading-5 text-muted-foreground">
-              Manager 依据知识库中的指南模板与工程师沉淀的 skill 拆解任务，按模板产出
-              软件安全需求、FMEA/FTA/DFA 分析报告、测试规范等工作产物，计划执行前等待人工批准。
-            </small>
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {['裁剪/安全计划', '软件安全需求', '安全分析', '单元/集成/合格测试'].map((chip) => (
+              {[
+                '项目裁剪',
+                '安全计划',
+                '工具鉴定',
+                '软件安全需求',
+                '安全分析',
+                '安全架构',
+                '单元设计',
+                '单元验证',
+                '集成测试',
+                '合格测试',
+                '支持过程',
+              ].map((chip) => (
                 <span
                   key={chip}
                   className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
@@ -67,7 +70,7 @@ export function Welcome({ onStarter }: WelcomeProps) {
             </div>
             <strong className="mt-1 block">变更追溯与一致性确认</strong>
             <small className="mt-2 block text-xs leading-5 text-muted-foreground">
-              可追溯、强确定性：模型只提名候选，事实判定全部由确定性工具完成，无证据不输出，结果经人工确认后落审计记录。
+              模型只提名候选，判定由确定性工具完成，无证据不输出。
             </small>
             <div className="mt-3 space-y-1.5">
               <button
