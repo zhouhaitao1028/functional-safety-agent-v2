@@ -1,0 +1,363 @@
+"""飞书机器人适配层（长连接模式）。
+
+把飞书消息桥接到本机后端 http://127.0.0.1:8000 的既有 API：
+- 用户发 zip/xlsx 文件 → 上传到绑定项目 → 触发「生成接口总览表」快任务
+- 用户发「生成…总览」「对比…」文本 → 直接透传给快任务（输入沿用项目工作记忆）
+- 任务完成后把产物 xlsx 以文件消息发回会话
+
+运行：python -m fs_agent_v2.feishu_bot  （需先 python run.py web 启动后端）
+凭证：项目根 .env 的 FEISHU_APP_ID / FEISHU_APP_SECRET
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from pathlib import Path
+
+import requests
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+BASE_URL = os.environ.get("BOT_BASE_URL", "http://127.0.0.1:8000")
+BINDINGS_PATH = PROJECT_ROOT / "data" / "feishu_bindings.json"
+DOWNLOAD_DIR = PROJECT_ROOT / "data" / "feishu_downloads"
+POLL_INTERVAL = 3.0
+POLL_TIMEOUT = 900.0
+TERMINAL_STATES = {"completed", "failed", "needs_input", "answered"}
+
+
+def _load_env() -> tuple[str, str]:
+    values = dict(os.environ)
+    env_file = PROJECT_ROOT / ".env"
+    if env_file.is_file():
+        for line in env_file.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, _, value = line.partition("=")
+                values.setdefault(key.strip(), value.strip())
+    app_id = values.get("FEISHU_APP_ID", "")
+    secret = values.get("FEISHU_APP_SECRET", "")
+    if not app_id or not secret:
+        raise SystemExit("缺少 FEISHU_APP_ID / FEISHU_APP_SECRET（写入项目根 .env）")
+    return app_id, secret
+
+
+def _load_bindings() -> dict[str, str]:
+    if BINDINGS_PATH.is_file():
+        return json.loads(BINDINGS_PATH.read_text(encoding="utf-8"))
+    return {}
+
+
+def _save_bindings(bindings: dict[str, str]) -> None:
+    BINDINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    BINDINGS_PATH.write_text(
+        json.dumps(bindings, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+class BackendClient:
+    """对本机 FastAPI 后端的薄封装。"""
+
+    def __init__(self) -> None:
+        self.session = requests.Session()
+
+    def ensure_project(self, chat_id: str) -> str:
+        bindings = _load_bindings()
+        project_id = bindings.get(chat_id)
+        if project_id:
+            response = self.session.get(f"{BASE_URL}/api/projects/{project_id}")
+            if response.status_code == 200:
+                return project_id
+        title = f"飞书会话-{chat_id[:10]}"
+        response = self.session.post(
+            f"{BASE_URL}/api/projects", json={"project_id": "", "title": title}
+        )
+        response.raise_for_status()
+        project_id = response.json()["id"]
+        bindings[chat_id] = project_id
+        _save_bindings(bindings)
+        return project_id
+
+    def upload(self, project_id: str, filename: str, payload: bytes) -> str:
+        response = self.session.post(
+            f"{BASE_URL}/api/projects/{project_id}/uploads",
+            files={"file": (filename, payload)},
+        )
+        response.raise_for_status()
+        return response.json()["path"]
+
+    def run_quick_task(self, project_id: str, request: str, input_path: str = "") -> dict:
+        response = self.session.post(
+            f"{BASE_URL}/api/projects/{project_id}/quick-tasks/interface_generation/run",
+            json={"request": request, "input_path": input_path, "secondary_input_path": ""},
+        )
+        response.raise_for_status()
+        return response.json()
+
+    def working_memory(self, project_id: str) -> dict:
+        response = self.session.get(f"{BASE_URL}/api/projects/{project_id}/memory")
+        response.raise_for_status()
+        value = response.json().get("working", {}).get("software_interface") or {}
+        return value.get("value") or {}
+
+    def last_message_id(self, project_id: str) -> str:
+        response = self.session.get(
+            f"{BASE_URL}/api/projects/{project_id}/messages", params={"limit": 1}
+        )
+        response.raise_for_status()
+        rows = response.json()
+        return rows[-1]["id"] if rows else ""
+
+    def wait_completion(self, project_id: str, baseline_id: str) -> dict:
+        """轮询消息流，等 baseline 之后出现终态 assistant 消息。
+
+        直接看消息而不是工作记忆：任务启动初期记忆里还是上一次的
+        completed，拿它判断完成会有竞态。
+        """
+        deadline = time.time() + POLL_TIMEOUT
+        while time.time() < deadline:
+            response = self.session.get(
+                f"{BASE_URL}/api/projects/{project_id}/messages",
+                params={"limit": 200},
+            )
+            response.raise_for_status()
+            rows = response.json()
+            after_baseline = baseline_id == "" or baseline_id not in [
+                row.get("id") for row in rows
+            ]
+            for row in rows:
+                if row.get("id") == baseline_id:
+                    after_baseline = True
+                    continue
+                if not after_baseline:
+                    continue
+                if row.get("role") != "assistant":
+                    continue
+                meta = row.get("metadata") or {}
+                if meta.get("channel") == "software_interface" and meta.get(
+                    "state"
+                ) in TERMINAL_STATES:
+                    return {
+                        "state": meta.get("state", ""),
+                        "message": row.get("content", ""),
+                        "memory": self.working_memory(project_id),
+                    }
+            time.sleep(POLL_INTERVAL)
+        return {"state": "timeout"}
+
+
+class FeishuBot:
+    def __init__(self) -> None:
+        import lark_oapi as lark
+        from lark_oapi.api.im.v1 import (
+            CreateFileRequest,
+            CreateFileRequestBody,
+            CreateMessageRequest,
+            CreateMessageRequestBody,
+            GetFileRequest,
+            GetMessageResourceRequest,
+            P2ImMessageReceiveV1,
+            ReplyMessageRequest,
+            ReplyMessageRequestBody,
+        )
+
+        self._lark = lark
+        self._types = {
+            "CreateFileRequest": CreateFileRequest,
+            "CreateFileRequestBody": CreateFileRequestBody,
+            "CreateMessageRequest": CreateMessageRequest,
+            "CreateMessageRequestBody": CreateMessageRequestBody,
+            "GetFileRequest": GetFileRequest,
+            "GetMessageResourceRequest": GetMessageResourceRequest,
+            "P2ImMessageReceiveV1": P2ImMessageReceiveV1,
+            "ReplyMessageRequest": ReplyMessageRequest,
+            "ReplyMessageRequestBody": ReplyMessageRequestBody,
+        }
+        app_id, secret = _load_env()
+        self.backend = BackendClient()
+
+        handler = (
+            lark.EventDispatcherHandler.builder("", "")
+            .register_p2_im_message_receive_v1(self._on_message)
+            .build()
+        )
+        self.client = lark.Client.builder().app_id(app_id).app_secret(secret).build()
+        self.ws = lark.ws.Client(
+            app_id,
+            app_secret=secret,
+            event_handler=handler,
+            log_level=lark.LogLevel.INFO,
+        )
+
+    # ---- 飞书 API ----
+
+    def reply_text(self, message_id: str, text: str) -> None:
+        t = self._types
+        request = t["ReplyMessageRequest"](
+            message_id=message_id,
+            body=t["ReplyMessageRequestBody"](
+                content=json.dumps({"text": text}), msg_type="text"
+            ),
+        )
+        self.client.im.v1.message.reply(request)
+
+    def send_file(self, chat_id: str, path: Path) -> bool:
+        t = self._types
+        request = t["CreateFileRequest"](
+            body=t["CreateFileRequestBody"](
+                file_type="stream",
+                file_name=path.name,
+                file=open(path, "rb"),
+            )
+        )
+        response = self.client.im.v1.file.create(request)
+        if not response.success():
+            return False
+        file_key = response.data.file_key
+        message = t["CreateMessageRequest"](
+            receive_id_type="chat_id",
+            body=t["CreateMessageRequestBody"](
+                receive_id=chat_id,
+                content=json.dumps({"file_key": file_key}),
+                msg_type="file",
+            ),
+        )
+        return self.client.im.v1.message.create(message).success()
+
+    def download_file(self, message_id: str, file_key: str) -> bytes:
+        t = self._types
+        request = t["GetMessageResourceRequest"](
+            message_id=message_id, file_key=file_key, type="file"
+        )
+        response = self.client.im.v1.message_resource.get(request)
+        if not response.success():
+            raise RuntimeError(f"下载文件失败: {response.code} {response.msg}")
+        return response.file.read()
+
+    # ---- 事件处理 ----
+
+    def _on_message(self, data) -> None:
+        """回调线程只做入队，业务在独立线程执行，避免阻塞长连接心跳。"""
+        thread = threading.Thread(target=self._handle, args=(data,), daemon=True)
+        thread.start()
+
+    def _handle(self, data) -> None:
+        t = self._types
+        if not isinstance(data, t["P2ImMessageReceiveV1"]):
+            return
+        message = data.message
+        chat_id = message.chat_id
+        message_id = message.message_id
+        try:
+            content = json.loads(message.content or "{}")
+            if message.message_type == "text":
+                self._handle_text(chat_id, message_id, content.get("text", "").strip())
+            elif message.message_type == "file":
+                self._handle_file(chat_id, message_id, content)
+            else:
+                self.reply_text(message_id, "暂只支持文本和文件消息。发送 zip 接口包可直接生成接口总览表。")
+        except Exception as exc:  # noqa: BLE001 - 顶层兜底，错误回给用户
+            try:
+                self.reply_text(message_id, f"处理出错：{exc}")
+            except Exception:
+                pass
+
+    def _handle_text(self, chat_id: str, message_id: str, text: str) -> None:
+        if not text:
+            return
+        lowered = text.lower()
+        if any(key in text for key in ("帮助", "怎么用", "help")) or lowered == "/help":
+            self.reply_text(message_id, HELP_TEXT)
+            return
+        project_id = self.backend.ensure_project(chat_id)
+        memory = self.backend.working_memory(project_id)
+        if any(key in text for key in ("状态", "进度")):
+            self.reply_text(
+                message_id,
+                f"当前任务状态：{memory.get('state', '空闲')}\n最近产物：{memory.get('last_overview', '无')}",
+            )
+            return
+        if "生成" in text and "总览" in text or "对比" in text or "比较" in text:
+            self._run_generation(chat_id, message_id, project_id, text, input_path="")
+            return
+        self.reply_text(message_id, HELP_TEXT)
+
+    def _handle_file(self, chat_id: str, message_id: str, content: dict) -> None:
+        filename = Path(content.get("file_name", "upload.zip")).name
+        payload = self.download_file(message_id, content.get("file_key", ""))
+        DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+        local = DOWNLOAD_DIR / f"{int(time.time())}_{filename}"
+        local.write_bytes(payload)
+        project_id = self.backend.ensure_project(chat_id)
+        server_path = self.backend.upload(project_id, filename, payload)
+        self.reply_text(message_id, f"已收到文件 {filename}，开始生成接口总览表…")
+        self._run_generation(
+            chat_id, message_id, project_id, "生成接口总览表", input_path=server_path
+        )
+
+    def _run_generation(
+        self, chat_id: str, message_id: str, project_id: str, text: str, input_path: str
+    ) -> None:
+        memory = self.backend.working_memory(project_id)
+        if str(memory.get("state")) in ("running", "busy", "executing"):
+            self.reply_text(message_id, "上一个任务还在执行中，请等它完成后再发。")
+            return
+        baseline = self.backend.last_message_id(project_id)
+        result = self.backend.run_quick_task(project_id, text, input_path=input_path)
+        if result.get("state") == "busy":
+            self.reply_text(message_id, result.get("message", "任务忙，请稍后再试。"))
+            return
+        if result.get("state") not in ("executing", "completed"):
+            self.reply_text(message_id, result.get("message", "任务启动失败。"))
+            return
+        if result.get("state") == "completed":
+            self._deliver(chat_id, message_id, project_id)
+            return
+        final = self.backend.wait_completion(project_id, baseline)
+        self._deliver(chat_id, message_id, project_id, final)
+
+    def _deliver(
+        self, chat_id: str, message_id: str, project_id: str, final: dict | None = None
+    ) -> None:
+        final = final or {"state": "unknown", "message": "", "memory": {}}
+        state = final.get("state", "")
+        memory = final.get("memory") or {}
+        detail = str(final.get("message", "")).strip()
+        if len(detail) > 1500:
+            detail = detail[:1500] + "…"
+        if state == "completed":
+            if detail:
+                self.reply_text(message_id, detail)
+            overview = str(memory.get("last_overview", ""))
+            if overview and Path(overview).is_file():
+                if not self.send_file(chat_id, Path(overview)):
+                    self.reply_text(message_id, f"产物回传失败，文件在本机：{overview}")
+            else:
+                self.reply_text(message_id, "未找到生成的总览表文件，请到网页控制台查看。")
+        elif state == "timeout":
+            self.reply_text(message_id, "任务仍在执行（超过 15 分钟），完成后可发「状态」查询。")
+        elif detail:
+            self.reply_text(message_id, detail)
+        else:
+            self.reply_text(message_id, f"任务结束：{state or '未知状态'}，详情见网页端控制台。")
+
+
+HELP_TEXT = (
+    "【功能安全 Agent 飞书机器人】\n"
+    "1. 直接发 zip/xlsx 接口包文件 → 自动生成《软件组件接口收发总览表》并回传\n"
+    "2. 发「生成接口总览表」→ 用上次的输入再跑一次\n"
+    "3. 发「状态」→ 查看当前任务进度与最近产物\n"
+    "复杂任务（Manager 规划、追溯确认、对比分析）请使用网页控制台。"
+)
+
+
+def main() -> None:
+    bot = FeishuBot()
+    print("飞书机器人已启动（长连接），在飞书里给应用发消息即可对话。Ctrl+C 退出。")
+    bot.ws.start()
+
+
+if __name__ == "__main__":
+    main()
