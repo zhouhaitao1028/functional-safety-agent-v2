@@ -13,7 +13,7 @@ from typing import Literal
 import uuid
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -22,6 +22,7 @@ from .. import __version__
 from ..errors import ContractError, FunctionalSafetyError
 from ..knowledge import StageCatalog
 from ..knowledge.index import KnowledgeIndex
+from ..knowledge.wiki import WikiBuilder
 from ..model import OpenAICompatibleChatClient
 from ..orchestration import (
     DynamicWorkEngine,
@@ -427,6 +428,23 @@ def create_app(
     rag_index = KnowledgeIndex(knowledge_db) if knowledge_db.is_file() else None
     wiki_dir = project_dir / "data" / "wiki"
 
+    # Wiki 静态挂载：页面内相对链接（目录页 ↔ 文档页）在同级路径下自然解析，
+    # 不会落入 /api/... 的 SPA fallback 404。目录尚未构建时不挂载，走下面的按需路由。
+    wiki_static_ready = wiki_dir.is_dir()
+    if wiki_static_ready:
+        app.mount(
+            "/api/knowledge/wiki",
+            StaticFiles(directory=wiki_dir, html=True),
+            name="knowledge-wiki",
+        )
+
+    def _wiki_page_url(doc_id: str, title: str) -> str:
+        """Wiki 文档页的稳定 URL；未挂载静态目录时退回按需 API 路由。"""
+        filename = WikiBuilder._filename(doc_id, title)
+        if wiki_static_ready:
+            return f"/api/knowledge/wiki/{filename}"
+        return f"/api/knowledge/rag-docs/{doc_id}/wiki"
+
     def _rag_doc_meta(doc_id: str) -> dict | None:
         """按 id 取知识库文档元数据；未知 id 返回 None（引用悬空时优雅降级）。"""
         if rag_index is None:
@@ -442,7 +460,7 @@ def create_app(
             "title": doc.get("title") or doc["id"],
             "status": doc.get("status", "draft"),
             "kind": doc.get("kind", ""),
-            "wiki_url": f"/api/knowledge/rag-docs/{doc['id']}/wiki",
+            "wiki_url": _wiki_page_url(doc["id"], doc.get("title") or doc["id"]),
         }
 
     def _attach_rag_docs(payload: dict) -> dict:
@@ -460,10 +478,12 @@ def create_app(
 
     @app.get("/api/knowledge/rag-docs/{doc_id}/wiki")
     async def knowledge_rag_doc_wiki(doc_id: str):
-        """返回公司文档的静态 Wiki 页（文件名可由 doc_id 确定性推导）。"""
+        """兼容入口：重定向到 Wiki 静态页；未构建时提示先执行 wiki-build。"""
         meta = _rag_doc_meta(doc_id)
         if meta is None:
             raise HTTPException(status_code=404, detail=f"unknown knowledge document: {doc_id}")
+        if wiki_static_ready:
+            return RedirectResponse(url=meta["wiki_url"], status_code=307)
         suffix = sha256(doc_id.encode("utf-8")).hexdigest()[:8]
         matches = sorted(wiki_dir.glob(f"*-{suffix}.html"))
         if not matches:
