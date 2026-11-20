@@ -452,6 +452,86 @@ class WebApiTest(unittest.TestCase):
         finally:
             lock.release()
 
+    def test_quick_task_compare_treats_single_supplied_path_as_old_overview(self):
+        """追问“请提供旧表”后用户只补发一个路径：应视为旧版并与最新生成表对比。
+
+        修复前：单条路径被当作“新版”，对话历史只有一份表补不上旧版，
+        任务停在 needs_input 反复追问新旧关系。
+        """
+        import time
+
+        from fastapi.testclient import TestClient
+        from openpyxl import Workbook
+
+        headers = [
+            "序号", "模块名字", "软件组件名", "软件单元名", "方向说明",
+            "Signal方向", "DataType", "TopDataTypeName", "Signal接口",
+            "Description", "列11", "列12", "列13", "列14", "信号Mapping",
+        ]
+
+        def write_overview(path: Path, *, include_new: bool) -> None:
+            workbook = Workbook()
+            sheet = workbook.active
+            sheet.title = "Sheet1"
+            sheet.append(headers)
+            sheet.append(
+                ["00001", "Module-A", "Component-A", "Unit-A", "internal",
+                 "Output", "uint8", "DtA", "SignalA", "old description",
+                 "x11", "x12", "x13", "x14", "Mapping-A"]
+            )
+            if include_new:
+                sheet.append(
+                    ["00002", "Module-A", "Component-A", "Unit-A", "internal",
+                     "Input", "uint16", "DtB", "SignalB", "new interface",
+                     "x11", "x12", "x13", "x14", "Mapping-B"]
+                )
+            workbook.save(path)
+
+        old_path = Path(self.temporary.name) / "旧表.xlsx"
+        new_path = Path(self.temporary.name) / "新表.xlsx"
+        write_overview(old_path, include_new=False)
+        write_overview(new_path, include_new=True)
+
+        engine = self.app.state.engine
+        created = engine.projects.init_project("compare-followup", "Compare followup")
+        project_id = created["project_id"]
+        # 模拟本对话刚完成一次生成：工作记忆登记了最新总览表
+        engine.execution.set_working_memory(
+            project_id,
+            "software_interface",
+            {
+                "state": "completed",
+                "last_overview": str(new_path),
+                "overview_history": [{"path": str(new_path)}],
+            },
+        )
+
+        client = TestClient(self.app)
+        response = client.post(
+            f"/api/projects/{project_id}/quick-tasks/interface_generation/run",
+            json={"request": str(old_path)},
+        )
+        self.assertEqual(200, response.status_code)
+
+        deadline = time.time() + 120
+        state, content = "", ""
+        while time.time() < deadline:
+            messages = client.get(f"/api/projects/{project_id}/messages").json()
+            flow = [
+                row
+                for row in messages
+                if (row.get("metadata") or {}).get("channel") == "software_interface"
+            ]
+            if flow:
+                state = (flow[-1].get("metadata") or {}).get("state", "")
+                content = flow[-1].get("content", "")
+                if state in {"completed", "failed", "needs_input"}:
+                    break
+            time.sleep(0.5)
+        self.assertEqual("completed", state)
+        self.assertNotIn("无法确定", content)
+        self.assertNotIn("只找到", content)
+
     def test_download_endpoint_serves_project_files_and_blocks_outside_paths(self):
         from fastapi.testclient import TestClient
 

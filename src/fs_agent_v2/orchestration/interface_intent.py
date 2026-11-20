@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Callable
 import json
+import re
 
 from pydantic import ValidationError
 
@@ -176,6 +177,15 @@ class SoftwareInterfaceIntentRuntime:
             return "compare_overviews"
         if any(word in compact for word in analyze_words):
             return "analyze_package"
+        # 追问“请提供旧表”后用户只补发一个 .xlsx 总览表路径（无生成等
+        # 字样）：总览表只可能是对比输入，确定为 compare_overviews，
+        # 不交给模型再猜一轮
+        if not wants_generate and not wants_compare and re.search(
+            r"[A-Za-z]:[\\/][^\s\"'，。；]*\.(xlsx|xlsm|xltx|xltm)",
+            request,
+            re.IGNORECASE,
+        ):
+            return "compare_overviews"
         return None
 
     @classmethod

@@ -941,6 +941,32 @@ def create_app(
                         and history_paths[-2] != input_path
                     ):
                         effective_secondary_input = history_paths[-2]
+                # 用户在“请提供旧表”追问后只补发一个总览表路径：语义上是
+                # 提供“旧版”，新版沿用本对话最近一次生成的总览表，
+                # 不要再反问新旧关系
+                if (
+                    len(text_paths) == 1
+                    and _is_overview_workbook(input_path)
+                    and Path(input_path).exists()
+                    and not effective_secondary_input
+                ):
+                    candidate = ""
+                    for item in (
+                        history_paths[-1] if history_paths else "",
+                        str(prior_memory.get("last_overview") or ""),
+                    ):
+                        cleaned = _clean_input_path(item)
+                        if (
+                            cleaned
+                            and _is_overview_workbook(cleaned)
+                            and Path(cleaned).exists()
+                            and cleaned != input_path
+                        ):
+                            candidate = cleaned
+                            break
+                    if candidate:
+                        effective_secondary_input = input_path
+                        input_path = candidate
                 # 输入仍是接口包/压缩包等非 Excel 文件时，兜底用最近一次总览表替换；
                 # 无法补救时给出可读提示，而不是让 openpyxl 在执行期报压缩包错误
                 last_overview = _clean_input_path(
