@@ -247,7 +247,7 @@ class FeishuBot:
         t = self._types
         if not isinstance(data, t["P2ImMessageReceiveV1"]):
             return
-        message = data.message
+        message = data.event.message
         chat_id = message.chat_id
         message_id = message.message_id
         try:
