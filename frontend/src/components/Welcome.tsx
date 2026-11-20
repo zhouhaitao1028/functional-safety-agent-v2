@@ -33,7 +33,7 @@ export function Welcome({ onStarter }: WelcomeProps) {
               <FileText className="h-4.5 w-4.5" />
             </div>
             <div className="text-[11px] font-semibold uppercase tracking-wider text-primary">
-              任务线 A · 报告撰写
+              通用任务
             </div>
             <strong className="mt-1 block">按指南模板写报告</strong>
             <div className="mt-3 flex flex-wrap gap-1.5">
@@ -66,7 +66,7 @@ export function Welcome({ onStarter }: WelcomeProps) {
               <Link2 className="h-4.5 w-4.5" />
             </div>
             <div className="text-[11px] font-semibold uppercase tracking-wider text-success">
-              任务线 B · 追溯确认
+              指定任务
             </div>
             <strong className="mt-1 block">变更追溯与一致性确认</strong>
             <small className="mt-2 block text-xs leading-5 text-muted-foreground">
