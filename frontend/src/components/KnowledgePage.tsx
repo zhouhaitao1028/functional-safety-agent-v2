@@ -2,12 +2,14 @@ import { useState } from 'react'
 import {
   ArrowRight,
   BookOpen,
+  CheckCircle2,
   ChevronLeft,
   ExternalLink,
   FileText,
   GitBranch,
   GraduationCap,
   Library,
+  PenLine,
   ShieldCheck,
   Sparkles,
   TriangleAlert,
@@ -96,51 +98,63 @@ export function KnowledgePage({ onBack }: KnowledgePageProps) {
       <div className="flex-1 overflow-y-auto px-6 py-5">
         {tab === 'stages' && (
         <>
-        {/* 环节链图：裁剪 → 安全计划 → … → 合格测试（支持过程旁挂） */}
-        <div className="mb-3 text-xs text-muted-foreground">
-          {stages.length} 个环节 · {guideTotal} 份指南/模板 · {ragDocTotal} 份公司文档引用 · skill 覆盖{' '}
-          {authoredCount}/{stages.length}
-        </div>
-        <div className="flex flex-wrap items-stretch gap-1.5">
-          {stages.map((stage, index) => (
-            <div key={stage.id} className="flex items-center gap-1.5">
-              <button
-                className={cn(
-                  'group w-36 rounded-xl border bg-card p-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md',
-                  stage.id === selectedId && 'border-primary/60 ring-2 ring-primary/20',
-                )}
-                onClick={() => setSelectedId(stage.id)}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-semibold text-muted-foreground">
-                    {String(stage.order).padStart(2, '0')}
-                  </span>
-                  <span
-                    className={cn(
-                      'rounded-full px-1.5 py-0.5 text-[10px]',
-                      stage.skill_status === 'authored'
-                        ? 'bg-success/15 text-success'
-                        : 'bg-warning/20 text-warning',
-                    )}
-                  >
-                    {stage.skill_status === 'authored' ? 'skill 已沉淀' : '样式模板'}
-                  </span>
-                </div>
-                <strong className="mt-1 block text-sm leading-tight">{stage.name}</strong>
-                <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
-                  {stage.guide_count} 份知识资产 · {stage.rag_document_count} 份公司文档
-                </span>
-              </button>
-              {index < stages.length - 1 && (
-                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
-              )}
+        {/* 统计条 */}
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          {[
+            { label: '个环节', value: String(stages.length) },
+            { label: '份指南/模板', value: String(guideTotal) },
+            { label: '份公司文档引用', value: String(ragDocTotal) },
+            { label: `skill 覆盖 ${stages.length}`, value: `${authoredCount}` },
+          ].map((item) => (
+            <div
+              key={item.label}
+              className="flex items-baseline gap-1 rounded-lg border bg-card px-3 py-1.5"
+            >
+              <strong className="text-sm">{item.value}</strong>
+              <span className="text-xs text-muted-foreground">{item.label}</span>
             </div>
           ))}
         </div>
 
+        {/* 环节网格：编号即流程顺序；支持过程为旁挂支撑环节（虚线框） */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          {stages.map((stage) => (
+            <button
+              key={stage.id}
+              className={cn(
+                'group flex h-full flex-col rounded-xl border bg-card p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md',
+                stage.id === selectedId && 'border-primary/60 ring-2 ring-primary/20',
+                stage.id === 'sw-support-process' && 'border-dashed',
+              )}
+              onClick={() => setSelectedId(stage.id)}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xl font-bold leading-none text-primary/70">
+                  {String(stage.order).padStart(2, '0')}
+                </span>
+                {stage.skill_status === 'authored' ? (
+                  <span className="flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] text-success">
+                    <CheckCircle2 className="h-3 w-3" />
+                    skill 已沉淀
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-1 rounded-full bg-warning/20 px-2 py-0.5 text-[10px] text-warning">
+                    <PenLine className="h-3 w-3" />
+                    待补全
+                  </span>
+                )}
+              </div>
+              <strong className="mt-2 block text-sm leading-snug">{stage.name}</strong>
+              <span className="mt-auto block pt-3 text-[11px] text-muted-foreground">
+                {stage.guide_count} 份知识资产 · {stage.rag_document_count} 份公司文档
+              </span>
+            </button>
+          ))}
+        </div>
+
         {!selectedId && stages.length > 0 && (
-          <div className="mt-10 text-center text-sm text-muted-foreground">
-            点击上方环节节点，查看该环节的 skill、指南模板与 harness 注入包
+          <div className="mt-5 rounded-xl border border-dashed bg-muted/30 px-4 py-3 text-center text-xs text-muted-foreground">
+            点击任一环节，查看该环节的工程师 skill、指南模板与 harness 注入包
           </div>
         )}
 
