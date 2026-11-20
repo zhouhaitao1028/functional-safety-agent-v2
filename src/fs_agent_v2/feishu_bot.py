@@ -75,7 +75,7 @@ class BackendClient:
             f"{BASE_URL}/api/projects", json={"project_id": "", "title": title}
         )
         response.raise_for_status()
-        project_id = response.json()["id"]
+        project_id = response.json()["project_id"]
         bindings[chat_id] = project_id
         _save_bindings(bindings)
         return project_id
@@ -195,39 +195,52 @@ class FeishuBot:
 
     def reply_text(self, message_id: str, text: str) -> None:
         t = self._types
-        request = t["ReplyMessageRequest"](
-            message_id=message_id,
-            body=t["ReplyMessageRequestBody"](
-                d={"content": json.dumps({"text": text}), "msg_type": "text"}
-            ),
+        request = (
+            t["ReplyMessageRequest"]
+            .builder()
+            .message_id(message_id)
+            .request_body(
+                t["ReplyMessageRequestBody"]
+                .builder()
+                .content(json.dumps({"text": text}))
+                .msg_type("text")
+                .build()
+            )
+            .build()
         )
         response = self.client.im.v1.message.reply(request)
         if not response.success():
-            print(
-                f"[bot] 回复失败: {response.code} {response.msg}", flush=True
-            )
+            print(f"[bot] 回复失败: {response.code} {response.msg}", flush=True)
 
     def send_file(self, chat_id: str, path: Path) -> bool:
         t = self._types
-        body = t["CreateFileRequestBody"]()
-        body.file_type = "stream"
-        body.file_name = path.name
-        body.file = open(path, "rb")
-        request = t["CreateFileRequest"](body=body)
+        body = (
+            t["CreateFileRequestBody"]
+            .builder()
+            .file_type("stream")
+            .file_name(path.name)
+            .file(open(path, "rb"))
+            .build()
+        )
+        request = t["CreateFileRequest"].builder().request_body(body).build()
         response = self.client.im.v1.file.create(request)
         if not response.success():
             print(f"[bot] 文件上传失败: {response.code} {response.msg}", flush=True)
             return False
         file_key = response.data.file_key
-        message = t["CreateMessageRequest"](
-            receive_id_type="chat_id",
-            body=t["CreateMessageRequestBody"](
-                d={
-                    "receive_id": chat_id,
-                    "content": json.dumps({"file_key": file_key}),
-                    "msg_type": "file",
-                }
-            ),
+        message = (
+            t["CreateMessageRequest"]
+            .builder()
+            .receive_id_type("chat_id")
+            .request_body(
+                t["CreateMessageRequestBody"]
+                .builder()
+                .receive_id(chat_id)
+                .content(json.dumps({"file_key": file_key}))
+                .msg_type("file")
+                .build()
+            )
+            .build()
         )
         response = self.client.im.v1.message.create(message)
         if not response.success():
@@ -237,8 +250,13 @@ class FeishuBot:
 
     def download_file(self, message_id: str, file_key: str) -> bytes:
         t = self._types
-        request = t["GetMessageResourceRequest"](
-            message_id=message_id, file_key=file_key, type="file"
+        request = (
+            t["GetMessageResourceRequest"]
+            .builder()
+            .message_id(message_id)
+            .file_key(file_key)
+            .type("file")
+            .build()
         )
         response = self.client.im.v1.message_resource.get(request)
         if not response.success():
