@@ -927,6 +927,26 @@ def create_app(
                     for path in history_paths
                     if path and _is_overview_workbook(path) and Path(path).exists()
                 ]
+                if not history_paths:
+                    # 记忆被清（如历史版本反问覆盖）时的兜底：直接扫描项目
+                    # interface_outputs 里已生成的总览表，按文件名（含时间戳）
+                    # 排序还原新旧顺序；排除对比结果工作簿
+                    outputs_dir = engine.projects.project_dir(project_id) / "interface_outputs"
+                    if outputs_dir.is_dir():
+                        discovered: list[str] = []
+                        for pattern in ("*.xlsx", "*.xlsm"):
+                            for item in outputs_dir.rglob(pattern):
+                                name = item.name
+                                if name.startswith("~$") or any(
+                                    marker in name for marker in ("对比", "比较", "diff")
+                                ):
+                                    continue
+                                discovered.append(str(item))
+                        history_paths = [
+                            path
+                            for path in sorted(discovered)
+                            if _is_overview_workbook(path) and Path(path).exists()
+                        ]
                 if history_paths:
                     if (
                         not input_path or not _is_overview_workbook(input_path)
@@ -1025,7 +1045,10 @@ def create_app(
                     engine.execution.set_working_memory(
                         project_id,
                         "software_interface",
-                        {"state": "needs_input", "intent": intent},
+                        # 合并而非整值覆盖：反问不能抹掉 last_overview /
+                        # overview_history，否则用户补发路径时历史已丢失，
+                        # 会永远卡在“只找到 1 份”的循环里
+                        {**prior_memory, "state": "needs_input", "intent": intent},
                     )
                     return {
                         "state": "needs_input",

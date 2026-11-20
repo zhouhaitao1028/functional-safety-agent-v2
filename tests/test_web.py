@@ -507,14 +507,105 @@ class WebApiTest(unittest.TestCase):
         )
 
         client = TestClient(self.app)
+
+        def run_quick_task(request: str) -> None:
+            """后台线程短暂持有项目锁时返回 busy，等待后重试。"""
+            deadline = time.time() + 30
+            while True:
+                resp = client.post(
+                    f"/api/projects/{project_id}/quick-tasks/interface_generation/run",
+                    json={"request": request},
+                )
+                self.assertEqual(200, resp.status_code)
+                if resp.json().get("state") != "busy":
+                    return
+                self.assertLess(time.time(), deadline, "project lock held too long")
+                time.sleep(0.3)
+
+        # 第一步：只发「对比」（无路径、历史仅 1 份）→ 反问补旧表；
+        # 修复前这一步会把工作记忆整值覆盖，抹掉 overview_history
+        run_quick_task("对比")
+
+        def wait_terminal() -> tuple[str, str]:
+            deadline = time.time() + 120
+            while time.time() < deadline:
+                messages = client.get(f"/api/projects/{project_id}/messages").json()
+                flow = [
+                    row
+                    for row in messages
+                    if (row.get("metadata") or {}).get("channel") == "software_interface"
+                ]
+                if flow:
+                    state = (flow[-1].get("metadata") or {}).get("state", "")
+                    content = flow[-1].get("content", "")
+                    if state in {"completed", "failed", "needs_input"}:
+                        return state, content
+                time.sleep(0.5)
+            return "timeout", ""
+
+        state, content = wait_terminal()
+        self.assertEqual("needs_input", state)
+        # 第二步：补发旧表路径 → 应视为旧版并与最新生成表对比完成
+        run_quick_task(str(old_path))
+        state, content = wait_terminal()
+        self.assertEqual("completed", state)
+        self.assertNotIn("无法确定", content)
+        self.assertNotIn("只找到", content)
+
+    def test_quick_task_compare_recovers_overview_from_project_outputs(self):
+        """记忆被清空时：从项目 interface_outputs 自动发现已生成的总览表兜底。"""
+        import time
+
+        from fastapi.testclient import TestClient
+        from openpyxl import Workbook
+
+        headers = [
+            "序号", "模块名字", "软件组件名", "软件单元名", "方向说明",
+            "Signal方向", "DataType", "TopDataTypeName", "Signal接口",
+            "Description", "列11", "列12", "列13", "列14", "信号Mapping",
+        ]
+
+        def write_overview(path: Path, *, include_new: bool) -> None:
+            workbook = Workbook()
+            sheet = workbook.active
+            sheet.title = "Sheet1"
+            sheet.append(headers)
+            sheet.append(
+                ["00001", "Module-A", "Component-A", "Unit-A", "internal",
+                 "Output", "uint8", "DtA", "SignalA", "old description",
+                 "x11", "x12", "x13", "x14", "Mapping-A"]
+            )
+            if include_new:
+                sheet.append(
+                    ["00002", "Module-A", "Component-A", "Unit-A", "internal",
+                     "Input", "uint16", "DtB", "SignalB", "new interface",
+                     "x11", "x12", "x13", "x14", "Mapping-B"]
+                )
+            workbook.save(path)
+
+        old_path = Path(self.temporary.name) / "旧表.xlsx"
+        write_overview(old_path, include_new=False)
+        engine = self.app.state.engine
+        created = engine.projects.init_project("compare-recovery", "Compare recovery")
+        project_id = created["project_id"]
+        # 模拟本对话曾生成过总览表，但工作记忆已被反问覆盖清空
+        outputs_dir = engine.projects.project_dir(project_id) / "interface_outputs" / "W01-demo"
+        outputs_dir.mkdir(parents=True, exist_ok=True)
+        write_overview(outputs_dir / "软件组件接口收发总览表_20261120_152441.xlsx", include_new=True)
+        engine.execution.set_working_memory(
+            project_id,
+            "software_interface",
+            {"state": "needs_input", "intent": {"operation": "compare_overviews"}},
+        )
+
+        client = TestClient(self.app)
         response = client.post(
             f"/api/projects/{project_id}/quick-tasks/interface_generation/run",
             json={"request": str(old_path)},
         )
         self.assertEqual(200, response.status_code)
-
         deadline = time.time() + 120
-        state, content = "", ""
+        state = ""
         while time.time() < deadline:
             messages = client.get(f"/api/projects/{project_id}/messages").json()
             flow = [
@@ -524,13 +615,10 @@ class WebApiTest(unittest.TestCase):
             ]
             if flow:
                 state = (flow[-1].get("metadata") or {}).get("state", "")
-                content = flow[-1].get("content", "")
                 if state in {"completed", "failed", "needs_input"}:
                     break
             time.sleep(0.5)
         self.assertEqual("completed", state)
-        self.assertNotIn("无法确定", content)
-        self.assertNotIn("只找到", content)
 
     def test_download_endpoint_serves_project_files_and_blocks_outside_paths(self):
         from fastapi.testclient import TestClient
