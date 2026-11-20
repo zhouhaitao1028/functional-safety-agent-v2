@@ -26,17 +26,21 @@ export function Welcome({ onStarter }: WelcomeProps) {
         <div className="mt-10 grid gap-6 md:grid-cols-2">
           {/* 任务线 A：报告撰写（概率层主导，计划人工批准） */}
           <button
-            className="group rounded-2xl border bg-card p-7 text-center shadow-sm transition-all hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10"
+            className="group flex flex-col rounded-2xl border bg-card p-6 text-left shadow-sm transition-all hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10"
             onClick={() => onStarter('general')}
           >
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-              <FileText className="h-7 w-7" />
+            <div className="flex items-center gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                <FileText className="h-6 w-6" />
+              </div>
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-primary">
+                  通用任务
+                </div>
+                <strong className="mt-0.5 block text-lg leading-7">按指南模板写报告</strong>
+              </div>
             </div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-primary">
-              通用任务
-            </div>
-            <strong className="mt-1 block text-lg">按指南模板写报告</strong>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <div className="flex flex-1 flex-wrap content-center gap-2 py-5">
               {[
                 '项目裁剪',
                 '安全计划',
@@ -52,27 +56,35 @@ export function Welcome({ onStarter }: WelcomeProps) {
               ].map((chip) => (
                 <span
                   key={chip}
-                  className="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground"
+                  className="rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground transition-colors group-hover:border-primary/30"
                 >
                   {chip}
                 </span>
               ))}
             </div>
+            <div className="flex items-center gap-1.5 text-xs font-medium text-primary">
+              点击开始
+              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+            </div>
           </button>
 
           {/* 任务线 B：追溯确认（确定性层主导，无证据不输出） */}
-          <div className="rounded-2xl border bg-card p-7 shadow-sm transition-all hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10">
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-success/10 text-success">
-              <Link2 className="h-7 w-7" />
+          <div className="flex flex-col rounded-2xl border bg-card p-6 shadow-sm transition-all hover:-translate-y-1 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10">
+            <div className="flex items-center gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-success/10 text-success">
+                <Link2 className="h-6 w-6" />
+              </div>
+              <div>
+                <div className="text-xs font-semibold uppercase tracking-wider text-success">
+                  指定任务
+                </div>
+                <strong className="mt-0.5 block text-lg leading-7">变更追溯与一致性确认</strong>
+              </div>
             </div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-success">
-              指定任务
-            </div>
-            <strong className="mt-1 block text-lg">变更追溯与一致性确认</strong>
-            <small className="mt-2 block text-sm leading-6 text-muted-foreground">
+            <small className="mt-3 block text-sm leading-6 text-muted-foreground">
               模型只提名候选，判定由确定性工具完成，无证据不输出。
             </small>
-            <div className="mt-4 space-y-2">
+            <div className="mt-4 flex-1 space-y-2">
               <button
                 className="flex w-full items-center gap-2.5 rounded-lg border bg-background px-3.5 py-2.5 text-left text-sm transition-colors hover:border-primary/40 hover:bg-accent/60"
                 onClick={() => onStarter('interface_generation')}
