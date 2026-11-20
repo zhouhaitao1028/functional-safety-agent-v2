@@ -76,7 +76,7 @@ export function KnowledgePage({ onBack }: KnowledgePageProps) {
               )}
               onClick={() => setTab('stages')}
             >
-              报告撰写 · 环节图谱
+              环节图谱
             </button>
             <button
               className={cn(
@@ -85,7 +85,7 @@ export function KnowledgePage({ onBack }: KnowledgePageProps) {
               )}
               onClick={() => setTab('traceability')}
             >
-              追溯确认 · 契约与工具
+              追溯与工具
             </button>
           </div>
           <Button variant="secondary" onClick={onBack}>
