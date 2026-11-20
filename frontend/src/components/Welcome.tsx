@@ -112,10 +112,6 @@ export function Welcome({ onStarter }: WelcomeProps) {
             </div>
           </div>
         </div>
-
-        <p className="mt-8 text-center text-sm text-muted-foreground">
-          ASIL 查表、接口追溯校验、对比差异均由确定性代码完成，模型只做理解与候选建议
-        </p>
       </div>
     </div>
   )
