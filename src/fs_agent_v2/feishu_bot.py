@@ -198,33 +198,42 @@ class FeishuBot:
         request = t["ReplyMessageRequest"](
             message_id=message_id,
             body=t["ReplyMessageRequestBody"](
-                content=json.dumps({"text": text}), msg_type="text"
+                d={"content": json.dumps({"text": text}), "msg_type": "text"}
             ),
         )
-        self.client.im.v1.message.reply(request)
+        response = self.client.im.v1.message.reply(request)
+        if not response.success():
+            print(
+                f"[bot] 回复失败: {response.code} {response.msg}", flush=True
+            )
 
     def send_file(self, chat_id: str, path: Path) -> bool:
         t = self._types
-        request = t["CreateFileRequest"](
-            body=t["CreateFileRequestBody"](
-                file_type="stream",
-                file_name=path.name,
-                file=open(path, "rb"),
-            )
-        )
+        body = t["CreateFileRequestBody"]()
+        body.file_type = "stream"
+        body.file_name = path.name
+        body.file = open(path, "rb")
+        request = t["CreateFileRequest"](body=body)
         response = self.client.im.v1.file.create(request)
         if not response.success():
+            print(f"[bot] 文件上传失败: {response.code} {response.msg}", flush=True)
             return False
         file_key = response.data.file_key
         message = t["CreateMessageRequest"](
             receive_id_type="chat_id",
             body=t["CreateMessageRequestBody"](
-                receive_id=chat_id,
-                content=json.dumps({"file_key": file_key}),
-                msg_type="file",
+                d={
+                    "receive_id": chat_id,
+                    "content": json.dumps({"file_key": file_key}),
+                    "msg_type": "file",
+                }
             ),
         )
-        return self.client.im.v1.message.create(message).success()
+        response = self.client.im.v1.message.create(message)
+        if not response.success():
+            print(f"[bot] 文件消息发送失败: {response.code} {response.msg}", flush=True)
+            return False
+        return True
 
     def download_file(self, message_id: str, file_key: str) -> bytes:
         t = self._types
@@ -240,6 +249,7 @@ class FeishuBot:
 
     def _on_message(self, data) -> None:
         """回调线程只做入队，业务在独立线程执行，避免阻塞长连接心跳。"""
+        print(f"[bot] 收到事件: {type(data).__name__}", flush=True)
         thread = threading.Thread(target=self._handle, args=(data,), daemon=True)
         thread.start()
 
@@ -259,6 +269,9 @@ class FeishuBot:
             else:
                 self.reply_text(message_id, "暂只支持文本和文件消息。发送 zip 接口包可直接生成接口总览表。")
         except Exception as exc:  # noqa: BLE001 - 顶层兜底，错误回给用户
+            import traceback
+
+            print("[bot] 处理异常:", traceback.format_exc(), flush=True)
             try:
                 self.reply_text(message_id, f"处理出错：{exc}")
             except Exception:
