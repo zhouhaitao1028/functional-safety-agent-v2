@@ -96,7 +96,7 @@ export function KnowledgePage({ onBack }: KnowledgePageProps) {
       <div className="flex-1 overflow-y-auto px-6 py-5">
         {tab === 'stages' && (
         <>
-        {/* 环节链图：功能 → HARA → … → 测试 */}
+        {/* 环节链图：裁剪 → 安全计划 → … → 合格测试（支持过程旁挂） */}
         <div className="mb-3 text-xs text-muted-foreground">
           {stages.length} 个环节 · {guideTotal} 份指南/模板 · {ragDocTotal} 份公司文档引用 · skill 覆盖{' '}
           {authoredCount}/{stages.length}

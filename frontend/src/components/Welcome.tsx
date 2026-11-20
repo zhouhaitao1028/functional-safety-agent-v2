@@ -6,9 +6,9 @@ interface WelcomeProps {
 
 // 追溯类子任务的预置请求模板：走通用 Manager 流程，用户补路径后发送
 const PRESET_CHANGE_IMPACT =
-  '安全目标发生变更，请做变更影响分析：找出受影响的 TSR、FSR 与测试用例，输出带证据的追溯影响清单。'
+  '软件安全需求发生变更，请做变更影响分析：找出受影响的软件安全需求、架构元素与测试用例，输出带证据的追溯影响清单。'
 const PRESET_FSR_MISSING =
-  '请做需求覆盖检查：识别哪些安全目标还缺少软件安全需求（FSR）支撑，输出缺失对照表。'
+  '请做需求覆盖检查：识别哪些技术安全需求（TSR）还缺少软件安全需求支撑，输出缺失对照表。'
 
 export function Welcome({ onStarter }: WelcomeProps) {
   return (
@@ -22,8 +22,9 @@ export function Welcome({ onStarter }: WelcomeProps) {
             今天要完成什么功能安全任务？
           </h2>
           <p className="mx-auto mt-3 max-w-lg text-sm leading-6 text-muted-foreground">
-            按 ISO 26262 功能安全链组织工作：功能 → HARA → 安全目标 → TSR → FSR →
-            架构 → 测试。按任务性质选择工作线。
+            按 ISO 26262 软件侧 11 个安全活动组织工作：裁剪 → 安全计划 → 工具鉴定
+            → 软件安全需求 → 安全分析 → 安全架构 → 单元设计 → 单元验证 → 集成测试
+            → 合格测试，支持过程贯穿全程。按任务性质选择工作线。
           </p>
         </div>
 
@@ -42,10 +43,10 @@ export function Welcome({ onStarter }: WelcomeProps) {
             <strong className="mt-1 block">按指南模板写报告</strong>
             <small className="mt-2 block text-xs leading-5 text-muted-foreground">
               Manager 依据知识库中的指南模板与工程师沉淀的 skill 拆解任务，按模板产出
-              HARA、安全需求、测试报告等工作产物，计划执行前等待人工批准。
+              软件安全需求、FMEA/FTA/DFA 分析报告、测试规范等工作产物，计划执行前等待人工批准。
             </small>
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {['HARA 分析', 'TSR/FSR 导出', '测试报告'].map((chip) => (
+              {['裁剪/安全计划', '软件安全需求', '安全分析', '单元/集成/合格测试'].map((chip) => (
                 <span
                   key={chip}
                   className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground"
@@ -82,7 +83,7 @@ export function Welcome({ onStarter }: WelcomeProps) {
                 onClick={() => onStarter('general', PRESET_CHANGE_IMPACT)}
               >
                 <Target className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                <span className="flex-1">安全目标变更影响分析</span>
+                <span className="flex-1">软件安全需求变更影响分析</span>
                 <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground" />
               </button>
               <button
@@ -90,7 +91,7 @@ export function Welcome({ onStarter }: WelcomeProps) {
                 onClick={() => onStarter('general', PRESET_FSR_MISSING)}
               >
                 <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                <span className="flex-1">FSR 缺失识别</span>
+                <span className="flex-1">软件安全需求缺失识别</span>
                 <ArrowRight className="h-3 w-3 shrink-0 text-muted-foreground" />
               </button>
             </div>
