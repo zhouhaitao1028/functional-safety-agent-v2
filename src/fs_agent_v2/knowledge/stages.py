@@ -1,7 +1,7 @@
 """Process-stage knowledge graph: stages, guides/templates, and engineer skills.
 
 设计思路（对应报告撰写任务线的知识供给）：
-- config/stages.json 以流程环节为节点（功能→HARA→安全目标→TSR→FSR→架构→测试），
+- config/stages/software.json 以流程环节为节点（功能→HARA→安全目标→TSR→FSR→架构→测试），
   每个环节挂载指南/模板资产与上下游边；
 - 每个环节一个 skill（skills/<skill_id>/SKILL.md），由一线工程师维护，
   回答三问：用到哪些指南模板、模板易错点、何时跳转参考另一份指南；
@@ -67,7 +67,7 @@ class StageCatalog:
 
     def __init__(self, project_root: Path):
         self.root = project_root
-        config_path = project_root / "config" / "stages.json"
+        config_path = project_root / "config" / "stages" / "software.json"
         if not config_path.is_file():
             raise KnowledgeError(f"stage catalog config is missing: {config_path}")
         try:

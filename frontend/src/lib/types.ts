@@ -123,7 +123,7 @@ export interface QuickTaskResponse {
 
 export type TaskMode = { kind: 'general' } | { kind: 'quick'; id: string }
 
-// 流程环节知识图谱（config/stages.json + skills/<skill_id>/SKILL.md）
+// 流程环节知识图谱（config/stages/software.json + skills/<skill_id>/SKILL.md）
 export interface KnowledgeStage {
   id: string
   name: string

@@ -15,7 +15,7 @@ tests/_tmp/
 *.log
 .env
 .env.*
-!config/api.env.example
+!.env.example
 config/local/
 .idea/
 .trae/

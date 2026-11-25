@@ -550,8 +550,8 @@ def create_app(
                 "description": "需求-架构-测试追溯链按 ID 关系做覆盖率核对，缺口即告警，禁止模型补全",
             },
         ]
-        # 追溯线环节链：按 config/traceability_stages.json 组织，每环节挂工具与 skill 契约锚点
-        trace_config_path = project_dir / "config" / "traceability_stages.json"
+        # 追溯线环节链：按 config/stages/traceability.json 组织，每环节挂工具与 skill 契约锚点
+        trace_config_path = project_dir / "config" / "stages" / "traceability.json"
         trace_stages: list[dict] = []
         if trace_config_path.is_file():
             trace_cfg = json.loads(trace_config_path.read_text(encoding="utf-8"))
