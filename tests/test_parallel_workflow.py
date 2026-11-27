@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -20,7 +20,7 @@ from fs_agent_v2.storage import ExecutionStore  # noqa: E402
 
 
 def example(name: str) -> dict:
-    return json.loads((ROOT / "examples" / name).read_text(encoding="utf-8"))
+    return json.loads((ROOT / "tests" / "fixtures" / name).read_text(encoding="utf-8"))
 
 
 class ExecutionStoreConcurrencyTest(unittest.TestCase):

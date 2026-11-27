@@ -1,4 +1,4 @@
-# Functional Safety Agent V2
+﻿# Functional Safety Agent V2
 
 这是按“Manager 动态路由 + 业务 Engineer Agent”重新设计的功能安全智能体内核。系统不强制用户走一条固定流水线；Manager 根据任务目标、输入资料和 Agent 能力注册表生成结构化工作计划，再由人工确认后执行。
 
@@ -29,7 +29,7 @@ Schema + 确定性计算/校验
 Document Engineer 填充公司模板
 ```
 
-`recipes/concept_to_fsr.example.json` 只是可选示例，适合标准化重复任务和回归测试，不是系统强制业务流程。
+`config/recipes/concept_to_fsr.example.json` 只是可选示例，适合标准化重复任务和回归测试，不是系统强制业务流程。
 
 ## Agent API 配置
 
@@ -61,8 +61,8 @@ src/fs_agent_v2/
 schemas/             结构化数据契约
 knowledge/           与 Agent 代码分离的知识源、规则和领域条目
 skills/              Agent 的可复用工作方法，不存放原始业务资料
-recipes/             可选的固定流程示例
-examples/            演示工作计划和业务候选数据
+config/recipes/      可选的固定流程示例
+tests/fixtures/      测试夹具（演示工作计划与各阶段样例产物）
 tests/               无模型依赖的回归测试
 ```
 
@@ -72,11 +72,11 @@ tests/               无模型依赖的回归测试
 python run.py agents
 python run.py agent-api hara_engineer
 python run.py init demo-dynamic --title "AEB 功能安全分析"
-python run.py plan-submit demo-dynamic examples/workplan_concept_to_fsr.json
+python run.py plan-submit demo-dynamic tests/fixtures/workplan_concept_to_fsr.json
 python run.py plan-approve demo-dynamic --reviewer "安全经理" --comment "任务拆解已确认"
-python run.py item-submit demo-dynamic W01 examples/function_model.json
+python run.py item-submit demo-dynamic W01 tests/fixtures/function_model.json
 python run.py item-approve demo-dynamic W01 --reviewer "功能安全工程师" --comment "功能边界已确认"
-python run.py item-submit demo-dynamic W02 examples/malfunction_analysis.json
+python run.py item-submit demo-dynamic W02 tests/fixtures/malfunction_analysis.json
 python run.py plan-status demo-dynamic
 ```
 
@@ -165,4 +165,4 @@ python run.py workflow-run interface-manager-demo --max-parallel 4
 
 `manager-plan` 生成候选计划但不会批准。`workflow-run` 会从 DAG 中原子领取至多 `--max-parallel` 个无未批准依赖的工作项；每个结果仍单独停在人工确认门，只有批准后的产物才会释放下游节点。默认值 `--max-parallel 1` 保持原有串行行为。租约超时、重试次数和执行事件分别由 `--lease-seconds`、`--max-attempts` 和项目级 SQLite 状态库管理。
 
-`software_interface_engineer` 已接入统一 Workflow，不再只登记工具名称。Manager 会在工作项 `parameters.operation` 中选择 `generate_overview`、`compare_overviews` 或 `analyze_package`；子 Agent 执行后统一产出 `software_interface_task_result`，并携带 Excel、JSON/JSONL 证据、SHA-256 和人工确认状态。可直接使用 `examples/workplan_software_interface_generation.json` 做无模型回归。
+`software_interface_engineer` 已接入统一 Workflow，不再只登记工具名称。Manager 会在工作项 `parameters.operation` 中选择 `generate_overview`、`compare_overviews` 或 `analyze_package`；子 Agent 执行后统一产出 `software_interface_task_result`，并携带 Excel、JSON/JSONL 证据、SHA-256 和人工确认状态。可直接使用 `tests/fixtures/workplan_software_interface_generation.json` 做无模型回归。

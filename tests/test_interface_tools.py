@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -101,7 +101,7 @@ class InterfaceToolsTest(unittest.TestCase):
         self.assertIsNotNone(agent.api)
         self.assertIn("fusa-software-interface-traceability", agent.skills)
         plan = json.loads(
-            (ROOT / "examples" / "workplan_software_interface_analysis.json").read_text(
+            (ROOT / "tests" / "fixtures" / "workplan_software_interface_analysis.json").read_text(
                 encoding="utf-8"
             )
         )
@@ -118,7 +118,7 @@ class InterfaceToolsTest(unittest.TestCase):
         )
         engine.projects.init_project("interface-demo", "Interface demo")
         plan = json.loads(
-            (ROOT / "examples" / "workplan_software_interface_analysis.json").read_text(
+            (ROOT / "tests" / "fixtures" / "workplan_software_interface_analysis.json").read_text(
                 encoding="utf-8"
             )
         )
@@ -145,7 +145,7 @@ class InterfaceToolsTest(unittest.TestCase):
         )
         engine.projects.init_project("generation-demo", "Generation demo")
         plan = json.loads(
-            (ROOT / "examples" / "workplan_software_interface_generation.json").read_text(
+            (ROOT / "tests" / "fixtures" / "workplan_software_interface_generation.json").read_text(
                 encoding="utf-8"
             )
         )
@@ -229,7 +229,7 @@ class InterfaceToolsTest(unittest.TestCase):
         report_path = self.temp_root / "manager-comparison.json"
         report_path.write_text("{}", encoding="utf-8")
         plan = json.loads(
-            (ROOT / "examples" / "workplan_software_interface_comparison.json").read_text(
+            (ROOT / "tests" / "fixtures" / "workplan_software_interface_comparison.json").read_text(
                 encoding="utf-8"
             )
         )

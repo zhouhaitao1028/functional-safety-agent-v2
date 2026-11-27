@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from pathlib import Path
 import json
@@ -18,7 +18,7 @@ class StageEngine:
     def __init__(self, root: Path, project_root: Path | None = None):
         self.root = root
         self.pipeline = PipelineDefinition.load(
-            root / "recipes" / "concept_to_fsr.example.json"
+            root / "config" / "recipes" / "concept_to_fsr.example.json"
         )
         self.schemas = SchemaRegistry(root / "schemas")
         self.knowledge = KnowledgeRepository(root / "knowledge")

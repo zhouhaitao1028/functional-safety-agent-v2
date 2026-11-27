@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -168,7 +168,7 @@ class WebApiTest(unittest.TestCase):
         engine = self.app.state.engine
         engine.projects.init_project("sse-demo", "SSE demo")
         plan = json.loads(
-            (ROOT / "examples" / "workplan_software_interface_analysis.json").read_text(
+            (ROOT / "tests" / "fixtures" / "workplan_software_interface_analysis.json").read_text(
                 encoding="utf-8"
             )
         )
@@ -193,7 +193,7 @@ class WebApiTest(unittest.TestCase):
         engine = self.app.state.engine
         engine.projects.init_project("sse-stream-demo", "SSE stream demo")
         plan = json.loads(
-            (ROOT / "examples" / "workplan_software_interface_analysis.json").read_text(
+            (ROOT / "tests" / "fixtures" / "workplan_software_interface_analysis.json").read_text(
                 encoding="utf-8"
             )
         )
@@ -397,7 +397,7 @@ class WebApiTest(unittest.TestCase):
             )[0]["kind"],
         )
         plan = json.loads(
-            (ROOT / "examples" / "workplan_software_interface_analysis.json").read_text(
+            (ROOT / "tests" / "fixtures" / "workplan_software_interface_analysis.json").read_text(
                 encoding="utf-8"
             )
         )

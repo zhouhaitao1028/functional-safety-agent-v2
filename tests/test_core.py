@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -27,7 +27,7 @@ from fs_agent_v2.orchestration import (  # noqa: E402
 
 
 def example(name: str) -> dict:
-    return json.loads((ROOT / "examples" / name).read_text(encoding="utf-8"))
+    return json.loads((ROOT / "tests" / "fixtures" / name).read_text(encoding="utf-8"))
 
 
 class FakeToolCallingClient:
