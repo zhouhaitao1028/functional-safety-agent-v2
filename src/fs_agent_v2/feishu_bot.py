@@ -6,7 +6,7 @@
 - 任务完成后把产物 xlsx 以文件消息发回会话
 
 运行：python -m fs_agent_v2.feishu_bot  （需先 python run.py web 启动后端）
-凭证：项目根 .env 的 FEISHU_APP_ID / FEISHU_APP_SECRET
+凭证：config/.env 的 FEISHU_APP_ID / FEISHU_APP_SECRET
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ PATH_PATTERN = re.compile(r"[A-Za-z]:[\\/][^\s\"'，。；]+", re.IGNORECASE)
 
 def _load_env() -> tuple[str, str]:
     values = dict(os.environ)
-    env_file = PROJECT_ROOT / ".env"
+    env_file = PROJECT_ROOT / "config" / ".env"
     if env_file.is_file():
         for line in env_file.read_text(encoding="utf-8").splitlines():
             line = line.strip()
@@ -42,7 +42,7 @@ def _load_env() -> tuple[str, str]:
     app_id = values.get("FEISHU_APP_ID", "")
     secret = values.get("FEISHU_APP_SECRET", "")
     if not app_id or not secret:
-        raise SystemExit("缺少 FEISHU_APP_ID / FEISHU_APP_SECRET（写入项目根 .env）")
+        raise SystemExit("缺少 FEISHU_APP_ID / FEISHU_APP_SECRET（写入 config/.env）")
     return app_id, secret
 
 

@@ -1,5 +1,5 @@
 @echo off
-cd /d "%~dp0"
+cd /d "%~dp0.."
 echo ============================================
 echo   Functional Safety Agent - Web UI
 echo   Browser will open http://127.0.0.1:8000

@@ -42,7 +42,7 @@ FS_AGENT_HARA_API_KEY
 FS_AGENT_HARA_MODEL
 ```
 
-配置文件只保存环境变量名、温度和超时等非敏感信息。真实密钥不得写入仓库；可参考根目录 `.env.example`。确定性的 `traceability_validator` 不调用模型，因此 `api` 为 `null`。
+配置文件只保存环境变量名、温度和超时等非敏感信息。真实密钥不得写入仓库；可参考 `config/.env.example`。确定性的 `traceability_validator` 不调用模型，因此 `api` 为 `null`。
 
 当前已实现 OpenAI-compatible Chat Completions Adapter 和有界工具调用循环。模型可以自动调用知识检索、知识图谱和当前工作项的只读产物工具；最终结果仍走同一套 Schema、确定性校验、审批和落盘路径。
 
