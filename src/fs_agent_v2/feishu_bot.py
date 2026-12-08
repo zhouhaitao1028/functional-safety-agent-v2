@@ -328,14 +328,18 @@ class FeishuBot:
             return
         project_id = self.backend.ensure_project(chat_id)
         memory = self.backend.working_memory(project_id)
-        if any(key in text for key in ("状态", "进度")) and not PATH_PATTERN.search(text):
+        if stripped in ("状态", "任务状态", "当前状态", "进度", "任务进度", "查询状态"):
+            # 仅整句状态查询才触发，避免 TSR 正文里的「安全状态」误入此分支
             self.reply_text(
                 message_id,
                 f"当前任务状态：{memory.get('state', '空闲')}\n最近产物：{memory.get('last_overview', '无')}",
             )
             return
-        if re.search(r"(?i)ssr|改写", text):
-            # SSR 需求描述改写：把 TSR 原文/批次发给 ssr 快任务
+        has_tsr_content = bool(
+            re.search(r"(?i)\bTSR_[A-Za-z0-9_]+_\d", text)
+        ) or ("desc" in lowered and re.search(r"(?i)asil|安全状态", text))
+        if re.search(r"(?i)ssr|改写", text) or has_tsr_content:
+            # SSR 需求描述改写：触发词或 TSR 原文特征都路由到 ssr 快任务
             self._run_ssr(chat_id, message_id, project_id, text)
             return
         if (
