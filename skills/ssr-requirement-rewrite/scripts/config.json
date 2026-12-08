@@ -11,5 +11,21 @@
     "ADAS":      { "id": "Fps2H9", "last_row": 53 },
     "AIParking": { "id": "124846", "last_row": 186 },
     "LPNP":      { "id": "ZnO0cK", "last_row": 37 }
+  },
+  "upstream": {
+    "tsr_base_token": "PpSFbBfcQaUXIasm7PocJSJRnvd",
+    "tsr_base_name": "L2域控系统技术安全需求TSR_V1.0",
+    "tsr_base_url": "https://xfmkp6q7le.feishu.cn/base/PpSFbBfcQaUXIasm7PocJSJRnvd",
+    "tables": {
+      "Pilot":     "tblurmw5zMePNojf",
+      "AEB":       "tblzAWIDaNFegm1w",
+      "LDP_ELK":   "tblR1Bo85G9PODDk",
+      "AES":       "tblb8BOUn7dkdr12",
+      "Parking":   "tblHdp7uenQUJ3vh",
+      "SafeState": "tblifaWWdIVq2kzf",
+      "ErrorID":   "tblscr6pqB6bewuA"
+    },
+    "tsr_id_field": "TSR ID",
+    "tsr_desc_field": "TSR Description"
   }
 }

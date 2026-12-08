@@ -138,7 +138,7 @@ description: 根据上游 TSR 改写/新写下游 SSR 表（AIPilot、ADAS、AIP
 
 ## 资源坐标
 
-**上游 TSR**：飞书多维表格，bitable app token `PpSFbBfcQaUXIasm7PocJSJRnvd`，各数据表：
+**上游 TSR**：飞书多维表格《L2域控系统技术安全需求TSR_V1.0》，bitable app token `PpSFbBfcQaUXIasm7PocJSJRnvd`（https://xfmkp6q7le.feishu.cn/base/PpSFbBfcQaUXIasm7PocJSJRnvd），各数据表：
 
 | 数据表 | table id | 下游落页 |
 | --- | --- | --- |
@@ -149,6 +149,9 @@ description: 根据上游 TSR 改写/新写下游 SSR 表（AIPilot、ADAS、AIP
 | ASW_Parking_TSR | tblHdp7uenQUJ3vh | AIParking / AIParking_LPNP_2.0 |
 | Pilot_SafeState | tblifaWWdIVq2kzf | 安全状态取值对照（Pilot 域） |
 | Safe state | tblJHXcNaBTp3wLw | 安全状态取值对照（泊车域，待确认） |
+| L2 ErrorID信号需求列表 | tblscr6pqB6bewuA | 判据补全来源（SOC 软件故障上报链路） |
+
+（2026-12-08 需求方指定权威源）关键列：**TSR ID（编号）、TSR Description（需求原文，J 列唯一改写依据）**、状态、ASIL、FDTI/FHTI/FRTI、Safe State（link）、功能打勾列（All Feature/Pilot/HNP/UNP/ACC）、L3架构PDU/3.0架构PDU、TSR变更记录、reference information、备注、FSR backup、Related_FSR；**TSR 变更记录列必须读取**（「从SafeStateX变更为SafeStateY」「timeout从X改为Y」等，安全状态/判据以最新变更后为准）。读取命令：`lark-cli base +record-list --base-token PpSFbBfcQaUXIasm7PocJSJRnvd --table-id <tbl> --filter-json '{"logic":"and","conditions":[["TSR ID","contains","<TSR_ID>"]]}' --field-id "TSR ID" --field-id "TSR Description" --field-id "状态" --format ndjson --as user`。
 
 **下游 SSR**：飞书电子表格《L2平台化_IPD_MCU应用层SSR》，workbook token `FSrKsW6QdhMCJ5tcaLpcwKLZn3g`（wiki 节点 `LcyUwZd96iMNtVkGhawcQDcpnEb`），4 个需求页：
 
@@ -171,6 +174,7 @@ description: 根据上游 TSR 改写/新写下游 SSR 表（AIPilot、ADAS、AIP
 3. **逐行六步改写**：定位映射 → 按该页激活规则定首句激活条件（AIPilot/ADAS 按打勾列；泊车两页按行自身所属功能系列，LPNP 打勾列不参与，见档案）→ 取上游故障现象与判据骨架 → 按取值规则补数值（落在本行 FHTI/FDTI）→ 套三段式句式 → 挂备注与例外。细节与模板见 `附录B`；任何页的句式措辞、故障现象转述、判据排布、激活措辞、安全状态列记法、粒度均按 `附录C` 该页惯例执行。
 4. **冲突处置**：清单列出的存量冲突行，涉及字段未定值前，改写输出一律写「待人工确认」并标黄，不替需求方拍数。
 5. **写回**：模式①覆盖该行的「需求描述」＋本次上游有变化的可映射列（列位见 `附录A` 第五节；有意偏离行保留下游值）；模式②新行写 A/B/C/E/F/G/H/I/J/K ＋ P/Q/R ＋ S~Z 列（**G/H 必须写**，细则见 `附录A` 与 `附录F`）。与本次变更无关的单元格一律不动。技术要点（`lark-cli sheets +table-put` 踩过的坑）：① payload 每项必须带 `"header": false`，否则 columns 会被写成表头行、数据整体下移一行；② 单次调用的 payload 里不允许出现重复 sheet 名，多个列段拆成多次调用；③ 单列覆盖用 columns=[该列]＋start_cell 定位起始行；④ 写后必须回读验证行数与邻列未被污染；⑤ 「待人工确认」格子需同时设置黄色背景（单元格样式命令以 `larksuite-cli-guide` 为准）。
+6. **输出形态（2026-12-08 需求方定稿）**：改写完的 SSR 一律以**表格形式**输出——产物落位到飞书电子表格目标页的表格行（列规范见 `附录A`：A/B/C/E/F/G/H/I/J/K ＋ P/Q/R ＋ S~Z，**G/H 必须写**）；交付汇报同样以表格呈现（每行一条：TSR ID→SSR ID、写入行号、需求描述摘要、安全状态、处理说明），不以叙述性段落替代表格。
 
 ## 红线（不可动）
 

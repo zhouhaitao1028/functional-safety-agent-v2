@@ -18,8 +18,8 @@ description: 把上游 TSR（技术安全需求）逐条改写为合规的 SSR�
 
 - 从本地数据文件（`pilot_new_batch_full.json` / `parking_all.ndjson` 等）按 TSR ID 提取：desc（原文描述）、safe_state（安全状态记录ID）、PDU（3.0/L3架构）、功能打勾列（All Feature/Pilot/HNP/UNP/ACC）、ASIL、FDTI/FHTI/FRTI、变更记录（change_log）。
 - **ASIL / FHTI / FDTI / FRTI 四列完全追溯上游**（2026-11-11 需求方定稿）：不参考标签池、不自定值、不改写，TSR 原文写了什么就照抄什么；TSR 缺失/为空/矛盾时单元格标黄并在格内写疑问（缺哪个字段、为何追溯不到），不编造填充；FHTI/FDTI 是安全时间间隔指标，不得当通讯超时值。
-- **没有本地数据时**：从飞书上游 TSR 源表检索（`lark-cli sheets +csv-get`），或向用户要原文。
-- 变更记录（change_log）里常有「从SafeStateX变更为SafeStateY」「timeout从X改为Y」等关键信息，**必须读取**——安全状态和判据数值以**最新变更后**为准。
+- **没有本地数据时——上游 TSR 输入文档（2026-12-08 需求方指定权威源）**：飞书多维表格《L2域控系统技术安全需求TSR_V1.0》（base_token=`PpSFbBfcQaUXIasm7PocJSJRnvd`，https://xfmkp6q7le.feishu.cn/base/PpSFbBfcQaUXIasm7PocJSJRnvd），按 TSR ID 前缀选表：`TSR_AIPilot_*`→ASW_Pilot_TSR（tblurmw5zMePNojf）、`TSR_AIParking_*`→ASW_Parking_TSR（tblHdp7uenQUJ3vh）、`TSR_AEB_*`/LDP&ELK/AES→对应表（tblzAWIDaNFegm1w / tblR1Bo85G9PODDk / tblb8BOUn7dkdr12）；安全状态对照 Pilot_SafeState（tblifaWWdIVq2kzf）、判据补全可查 L2 ErrorID信号需求列表（tblscr6pqB6bewuA）。读取：`lark-cli base +record-list --base-token PpSFbBfcQaUXIasm7PocJSJRnvd --table-id <tbl> --filter-json '{"logic":"and","conditions":[["TSR ID","contains","<TSR_ID>"]]}' --field-id "TSR ID" --field-id "TSR Description" --field-id "状态" --format ndjson --as user`。关键列：**TSR ID（编号）、TSR Description（需求原文，J 列唯一改写依据）**、状态、ASIL/FDTI/FHTI/FRTI、Safe State（link）、功能打勾列（All Feature/Pilot/HNP/UNP/ACC）、L3架构PDU/3.0架构PDU、TSR变更记录、reference information、备注、FSR backup、Related_FSR。
+- 变更记录（change_log/TSR变更记录列）里常有「从SafeStateX变更为SafeStateY」「timeout从X改为Y」等关键信息，**必须读取**——安全状态和判据数值以**最新变更后**为准。
 
 ### 2. 确定落位
 
@@ -80,6 +80,7 @@ description: 把上游 TSR（技术安全需求）逐条改写为合规的 SSR�
 
 ### 6. 交付
 
+- **改写完的 SSR 以表格形式输出（2026-12-08 需求方定稿）**：产物落位到飞书电子表格目标页表格行（列规范见 `references/ssr_rewrite_rules.md` 附录A）；交付汇报同样以表格呈现（每行一条：TSR ID→SSR ID、写入行号、需求描述摘要、安全状态、处理说明），不以叙述性段落替代表格。
 - 汇报：每条 TSR → SSR ID 映射、写入行号、关键处理说明（拆行/废弃/待确认/存量冲突）
 - 明示发现的问题：上游与正式表存量不一致、枚举值格式差异、待人工确认项
 
@@ -98,4 +99,4 @@ description: 把上游 TSR（技术安全需求）逐条改写为合规的 SSR�
 ## Resources
 
 - `references/ssr_rewrite_rules.md`：完整规范（红线、激活映射、判据模板、条件判断式格式、四页档案、列规范、存量冲突、**附录G 准入门槛与自评规则、附录F 八 信号查询方法论**）——**动手前必读**
-- `scripts/`：14 个可执行脚本 + 4 份配套说明/快照 + `config.json`（**2026-12-08 起并入技能包**），供批量写入/回读/审计/下拉挂接/自评/对账使用。首看 `scripts/00_存档说明.md`（脚本↔Skill 规则映射与已知坑）；**所有轮次参数集中在 `scripts/config.json`**——agent 调用脚本前必须按当前轮次核对并改写该文件（workbook_token / workbook_main_token / pool_sheet_name / target_sheet_name / target_sheet_id / target_last_row / review_sheet_id / sheets 四表 id+last_row；换工作簿/新表时用 `lark-cli drive +search` 取 token、`lark-cli sheets +workbook-info` 取 sheet_id），**不要改脚本代码**；01/03/07/09 依赖中间文件无硬编码，05 的 JOBS 池引用范围与池列布局强相关需人工核对。脚本经 `lark-cli` 调飞书表格（`+cells-set` / `+csv-get` / `+dropdown-update` 等），运行前提是当前 agent 具备对应表格读写权限。
+- `scripts/`：14 个可执行脚本 + 4 份配套说明/快照 + `config.json`（**2026-12-08 起并入技能包**），供批量写入/回读/审计/下拉挂接/自评/对账使用。首看 `scripts/00_存档说明.md`（脚本↔Skill 规则映射与已知坑）；**所有轮次参数集中在 `scripts/config.json`**——agent 调用脚本前必须按当前轮次核对并改写该文件（workbook_token / workbook_main_token / pool_sheet_name / target_sheet_name / target_sheet_id / target_last_row / review_sheet_id / sheets 四表 id+last_row；**upstream 上游 TSR 输入文档**：tsr_base_token/tsr_base_name/tsr_base_url/tables 各功能域表 id/tsr_id_field/tsr_desc_field；换工作簿/新表时用 `lark-cli drive +search` 取 token、`lark-cli sheets +workbook-info` 取 sheet_id），**不要改脚本代码**；01/03/07/09 依赖中间文件无硬编码，05 的 JOBS 池引用范围与池列布局强相关需人工核对。脚本经 `lark-cli` 调飞书表格（`+cells-set` / `+csv-get` / `+dropdown-update` 等），运行前提是当前 agent 具备对应表格读写权限。

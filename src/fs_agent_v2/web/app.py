@@ -7,7 +7,10 @@ from pathlib import Path
 import asyncio
 import json
 import re
+import shlex
 import sqlite3
+import subprocess
+import sys
 import threading
 from datetime import datetime
 from typing import Literal
@@ -353,6 +356,180 @@ def _deepseek_client(
             f"agent {agent_id} is not configured for the DeepSeek API"
         )
     return OpenAICompatibleChatClient(replace(config, model=model))
+
+
+# ---------------------------------------------------------------------------
+# SSR 需求描述改写：agent 工具循环（对应 skills/ssr-requirement-rewrite）
+# ---------------------------------------------------------------------------
+
+_SSR_SKILL_DIRNAME = "ssr-requirement-rewrite"
+_SSR_LARK_MODULES = ("base", "sheets", "drive")
+_SSR_LARK_WRITE_MARKERS = (
+    "+cells-set",
+    "+dim-insert",
+    "+dropdown-set",
+    "+dropdown-update",
+)
+_SSR_TOOL_TIMEOUT_SECONDS = 180
+_SSR_TOOL_OUTPUT_LIMIT = 4000
+_SSR_MAX_TOOL_ROUNDS = 24
+
+_SSR_TOOL_DEFINITIONS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "run_lark_cli",
+            "description": (
+                "调用 lark-cli 访问飞书。仅支持 base（多维表）/ sheets（电子表格）"
+                "/ drive（云文档）三个模块，例如：base +record-list --base-token ... "
+                "--table-id ... --filter-json '{...}' --as user"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "args": {
+                        "type": "string",
+                        "description": "lark-cli 子命令及参数（不含可执行名本身）",
+                    }
+                },
+                "required": ["args"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_skill_file",
+            "description": (
+                "读取技能包内文件（references/、scripts/）的指定行区间，"
+                "用于分片阅读完整规范与小体量配置/脚本。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "技能包内相对路径，如 references/ssr_rewrite_rules.md",
+                    },
+                    "offset": {"type": "integer", "description": "起始行号（从1开始，默认1）"},
+                    "limit": {"type": "integer", "description": "读取行数（默认400，最大800）"},
+                },
+                "required": ["path"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "write_skill_config",
+            "description": (
+                "用给定 JSON 文本整体改写技能包 scripts/config.json（写前校验 JSON）。"
+                "调用脚本前必须按当前轮次核对并更新该文件的全部轮次参数。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"content": {"type": "string", "description": "config.json 完整内容"}},
+                "required": ["content"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_skill_script",
+            "description": (
+                "在技能包 scripts/ 目录内以当前 Python 解释器运行指定脚本"
+                "（脚本自身会调用 lark-cli 操作飞书表格）。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"script": {"type": "string", "description": "scripts/ 下文件名"}},
+                "required": ["script"],
+            },
+        },
+    },
+]
+
+
+def _ssr_skill_dir(project_dir: Path) -> Path:
+    return (project_dir / "skills" / _SSR_SKILL_DIRNAME).resolve()
+
+
+def _truncate_tool_output(text: str, limit: int = _SSR_TOOL_OUTPUT_LIMIT) -> str:
+    text = text.strip() or "（无输出）"
+    if len(text) <= limit:
+        return text
+    head = text[: limit // 2]
+    tail = text[-(limit - len(head) - 24) :]
+    return f"{head}\n…[输出过长，已截断，原文 {len(text)} 字符]…\n{tail}"
+
+
+def _run_ssr_command(command: list[str], cwd: Path | None) -> str:
+    try:
+        proc = subprocess.run(
+            command,
+            cwd=str(cwd) if cwd else None,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=_SSR_TOOL_TIMEOUT_SECONDS,
+        )
+    except FileNotFoundError as exc:
+        raise ValueError(
+            f"可执行文件不存在：{command[0]}（未安装或不在 PATH 中）"
+        ) from exc
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError(
+            f"命令执行超时（>{_SSR_TOOL_TIMEOUT_SECONDS}s）：{' '.join(command[:4])}…"
+        ) from exc
+    output = proc.stdout or ""
+    if proc.stderr:
+        output += "\n[stderr]\n" + proc.stderr
+    if proc.returncode != 0:
+        output = f"[退出码 {proc.returncode}]\n{output}"
+    return _truncate_tool_output(output)
+
+
+def _execute_ssr_tool(skill_dir: Path, name: str, arguments: dict) -> str:
+    if name == "run_lark_cli":
+        args = str(arguments.get("args", "")).strip()
+        if not args:
+            raise ValueError("args 不能为空")
+        if any(ch in args for ch in ";&|`$<>\n"):
+            raise ValueError("args 含不允许的 shell 元字符")
+        parts = args.split()
+        if parts[0] not in _SSR_LARK_MODULES:
+            raise ValueError(f"仅允许 lark-cli 模块：{'/'.join(_SSR_LARK_MODULES)}")
+        return _run_ssr_command(["lark-cli", *shlex.split(args)], None)
+    if name == "read_skill_file":
+        rel = str(arguments.get("path", "")).strip().replace("\\", "/")
+        if not rel or rel.startswith("/"):
+            raise ValueError("path 必须是技能包内相对路径")
+        target = (skill_dir / rel).resolve()
+        if skill_dir not in target.parents:
+            raise ValueError("path 越界：仅允许读取技能包内文件")
+        if not target.is_file():
+            raise ValueError(f"文件不存在：{rel}")
+        lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
+        offset = max(int(arguments.get("offset") or 1), 1)
+        limit = min(max(int(arguments.get("limit") or 400), 1), 800)
+        chunk = lines[offset - 1 : offset - 1 + limit]
+        header = f"[{rel}] 共 {len(lines)} 行，当前第 {offset}-{offset - 1 + len(chunk)} 行"
+        return _truncate_tool_output(header + "\n" + "\n".join(chunk), 12000)
+    if name == "write_skill_config":
+        content = str(arguments.get("content", ""))
+        json.loads(content)  # 写前校验：非法 JSON 直接报错回传模型
+        (skill_dir / "scripts" / "config.json").write_text(content, encoding="utf-8")
+        return f"config.json 已更新（{len(content)} 字符）。"
+    if name == "run_skill_script":
+        script = str(arguments.get("script", "")).strip()
+        scripts_dir = skill_dir / "scripts"
+        target = (scripts_dir / script).resolve()
+        if scripts_dir not in target.parents or not target.is_file():
+            raise ValueError(f"脚本不存在或越界：{script}")
+        return _run_ssr_command([sys.executable, str(target)], scripts_dir)
+    raise ValueError(f"未知工具：{name}")
 
 
 def create_app(
@@ -979,8 +1156,10 @@ def create_app(
             request_text = body.request.strip()
             if not request_text or request_text == "生成软件接口总览表":
                 message = (
-                    "请提供要改写的内容：TSR ID 批次（需配合本地/飞书数据说明来源）"
-                    "或直接粘贴 TSR 原文（desc、安全状态、ASIL、PDU 等字段）。"
+                    "请提供要改写的内容：直接给一批 TSR ID"
+                    "（我会按规范查飞书多维表《L2域控系统技术安全需求TSR_V1.0》"
+                    "提取原文），或直接粘贴 TSR 原文"
+                    "（desc、安全状态、ASIL、PDU 等字段）。"
                 )
                 append_flow_message(
                     "assistant",
@@ -1060,7 +1239,10 @@ def create_app(
                 }
             progress_message = append_flow_message(
                 "assistant",
-                "已收到 SSR 改写请求，正在按 ssr-requirement-rewrite 规范逐条生成方案…",
+                (
+                    "已收到 SSR 改写请求，正在按 ssr-requirement-rewrite 规范执行："
+                    "读规范 → 查上游 TSR → 改写 → 写入飞书表格 → 回读校验 → 表格汇报…"
+                ),
                 {"channel": "ssr_rewrite", "state": "executing"},
             )
             _prior_value = (
@@ -1109,16 +1291,31 @@ def create_app(
                         "role": "system",
                         "content": (
                             "你是 ssr_requirement_rewrite_engineer"
-                            "（SSR需求描述改写 Engineer），"
-                            "严格按以下技能规范把上游 TSR 逐条改写为合规 SSR 需求描述。"
-                            "输出改写方案：每条 TSR 给出 SSR 编号、四层结构需求描述"
-                            "（或条件判断式/预期功能限制等规定句式）、"
-                            "落位页与系列、G/H/K/P/Q/R 等列取值及依据、"
-                            "准入自评结论、待人工确认（标黄）清单。"
-                            "当前为网页控制台环境，不能直接调用 lark-cli 写飞书表格，"
-                            "请在方案末尾列出待执行写入步骤"
-                            "（对应 skills/ssr-requirement-rewrite/scripts/ 的脚本"
-                            "与 config.json 需核对的参数）。\n\n"
+                            "（SSR需求描述改写 Engineer），本环境可直接操作飞书表格。"
+                            "严格按以下技能规范执行完整闭环"
+                            "（读规范→定位上游TSR→改写→写入飞书表格→回读校验→表格汇报）：\n"
+                            "1) 先用 read_skill_file 分片完整阅读 "
+                            "references/ssr_rewrite_rules.md 与 scripts/00_存档说明.md，再动手；\n"
+                            "2) 上游定位：输入给了 TSR ID 时用 run_lark_cli base +record-list "
+                            "查《L2域控系统技术安全需求TSR_V1.0》（token/表id见 "
+                            "scripts/config.json 的 upstream 段，先读它核对），取 "
+                            "TSR Description、状态、ASIL/FDTI/FHTI/FRTI、Safe State、"
+                            "功能打勾列、PDU、变更记录；输入直接给了 TSR 原文则以其为唯一依据；\n"
+                            "3) 按 TSR ID 前缀与功能打勾列确定落位页/系列与编号，"
+                            "查目标页 A 列避免撞号，新内容与已有内容隔空一行；\n"
+                            "4) 按规范组装 J 列四层结构需求描述（或条件判断式/预期功能限制句式）"
+                            "与 K 列安全状态，G/H/P/Q/R/W-Z 按标签池与页内先例取值，"
+                            "缺据标黄写疑问，准入不过不硬改；\n"
+                            "5) 写入：run_lark_cli sheets +cells-set 写示例表格，插行用 "
+                            "+dim-insert，写后必须 +csv-get 回读验证；标签池列按附录F〇挂下拉"
+                            "并做字节级审计；也可 run_skill_script 跑 scripts/ 脚本，"
+                            "但跑前必须 write_skill_config 按本轮核对 config.json"
+                            "（不改脚本代码）；\n"
+                            "6) 交付：全部完成后停止调用工具，输出 Markdown 表格逐行汇报"
+                            "（每行：TSR ID→SSR ID、写入行号、需求描述摘要、安全状态、"
+                            "处理说明），并明示标黄待确认与存量冲突项。\n"
+                            "若 lark-cli 不可用或表格写入失败，如实说明失败环节后结束，"
+                            "绝不编造写入成功。\n\n"
                             f"{skill_block}"
                         ),
                     },
@@ -1133,7 +1330,75 @@ def create_app(
                         ),
                     },
                 ]
-                reply = client.complete(messages, [])
+                # 有界工具循环：模型可反复调用 lark-cli/技能文件/脚本完成真实
+                # 查表-改写-写入-回读，直到给出不含工具调用的最终表格汇报
+                skill_dir = _ssr_skill_dir(project_dir)
+                final_content = ""
+                lark_write_count = 0
+                empty_nudges = 0
+                for _round in range(_SSR_MAX_TOOL_ROUNDS):
+                    message = client.complete(messages, _SSR_TOOL_DEFINITIONS)
+                    tool_calls = message.get("tool_calls") or []
+                    if not tool_calls:
+                        final_content = str(message.get("content") or "")
+                        if final_content.strip():
+                            break
+                        empty_nudges += 1
+                        if empty_nudges >= 2:
+                            break
+                        messages.append(
+                            {
+                                "role": "user",
+                                "content": "请继续执行任务，或按第6条输出最终表格汇报。",
+                            }
+                        )
+                        continue
+                    messages.append(
+                        {
+                            "role": "assistant",
+                            "content": message.get("content"),
+                            "tool_calls": tool_calls,
+                        }
+                    )
+                    for tool_call in tool_calls:
+                        call_id = ""
+                        try:
+                            if not isinstance(tool_call, dict):
+                                raise ValueError("tool call 必须是对象")
+                            call_id = str(tool_call.get("id") or "")
+                            fn = tool_call.get("function") or {}
+                            tool_name = str(fn.get("name") or "")
+                            raw_args = fn.get("arguments", "{}")
+                            tool_args = (
+                                json.loads(raw_args)
+                                if isinstance(raw_args, str)
+                                else (raw_args or {})
+                            )
+                            if not isinstance(tool_args, dict):
+                                raise ValueError("工具参数必须是对象")
+                            result = _execute_ssr_tool(skill_dir, tool_name, tool_args)
+                            if tool_name == "run_lark_cli" and any(
+                                marker in str(tool_args.get("args", ""))
+                                for marker in _SSR_LARK_WRITE_MARKERS
+                            ):
+                                lark_write_count += 1
+                        except Exception as exc:  # noqa: BLE001 - 工具错误回传模型自愈
+                            result = f"工具调用失败：{exc}"
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": call_id,
+                                "content": result[:8000],
+                            }
+                        )
+                content = final_content
+                if not content.strip():
+                    raise ValueError(
+                        f"工具循环 {_SSR_MAX_TOOL_ROUNDS} 轮内未产出最终汇报"
+                        "（模型持续调用工具或输出为空），请重试或换用 deepseek-v4-pro。"
+                    )
+                if lark_write_count:
+                    content = f"（本轮已执行 {lark_write_count} 次飞书表格写入操作）\n\n{content}"
             except Exception as exc:  # noqa: BLE001 - 统一转成失败消息，避免卡执行中
                 message = f"SSR 改写执行失败：{exc}"
                 append_flow_message(
@@ -1166,23 +1431,10 @@ def create_app(
                     "message": message,
                     "error": str(exc),
                 }
-            content = reply.get("content", "")
-            if not isinstance(content, str) or not content.strip():
-                message = "SSR 改写未返回内容，请重试或换用 deepseek-v4-pro。"
-                append_flow_message(
-                    "assistant",
-                    message,
-                    {"channel": "ssr_rewrite", "state": "failed"},
-                )
-                return {
-                    "state": "failed",
-                    "quick_task": definition,
-                    "message": message,
-                }
             outputs_dir = engine.projects.project_dir(project_id) / "ssr_outputs"
             outputs_dir.mkdir(parents=True, exist_ok=True)
             artifact_path = outputs_dir / (
-                f"SSR改写方案_{datetime.now():%Y%m%d_%H%M%S}.md"
+                f"SSR改写汇报_{datetime.now():%Y%m%d_%H%M%S}.md"
             )
             artifact_path.write_text(content, encoding="utf-8")
             _prior_value = (
@@ -1200,13 +1452,12 @@ def create_app(
                 },
             )
             message = (
-                "SSR 改写方案已生成，请核对每条 TSR→SSR 映射、列取值依据"
-                "与标黄待确认项；确认后按方案末尾的写入步骤在具备表格权限的"
-                "环境执行写入。"
+                "SSR 改写已完成，交付汇报如下（含每条 TSR→SSR 映射、写入行号、"
+                "需求描述摘要、安全状态与处理说明；标黄待确认与存量冲突项已逐条列明）："
             )
             append_flow_message(
                 "assistant",
-                message,
+                message + "\n\n" + content,
                 {
                     "channel": "ssr_rewrite",
                     "state": "completed",
