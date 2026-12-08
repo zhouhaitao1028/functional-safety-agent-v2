@@ -675,7 +675,14 @@ def create_app(
                 )
             except Exception:
                 state_line = "\n[当前项目状态] 任务状态：空闲"
-        valid = {"chat", "status", "ssr_rewrite", "interface_generation", "compare"}
+        valid = {
+            "chat",
+            "status",
+            "ssr_rewrite",
+            "ssr_need_input",
+            "interface_generation",
+            "compare",
+        }
         try:
             client = _deepseek_client(engine, "manager_agent", "deepseek-flash")
             raw = client.complete(
@@ -692,9 +699,12 @@ def create_app(
                             " ID 批次做 SSR 需求改写；问「任务进度」查状态。\n"
                             "- status：询问任务进度/状态/最近产物。reply 基于给出的"
                             "项目状态信息用中文简短回答。\n"
-                            "- ssr_rewrite：要求 TSR 改写 SSR，或消息本身是 TSR 原文"
-                            "/批次（含 TSR ID 模式或 desc、ASIL、安全状态等字段）。"
+                            "- ssr_rewrite：要求 TSR 改写 SSR，且消息里已含 TSR 内容"
+                            "（TSR ID 模式或 desc、ASIL、安全状态等字段）。"
                             "reply 留空。\n"
+                            "- ssr_need_input：用户想启动 SSR 改写（提到改写/SSR）"
+                            "但消息里没有 TSR 内容。reply 用一句自然的中文请对方"
+                            "粘贴 TSR 原文或 TSR ID 批次，口语化、不要模板腔。\n"
                             "- interface_generation：要求生成接口总览表。reply 留空。\n"
                             "- compare：要求新旧总览表对比。reply 留空。\n"
                             "只输出一行 JSON：{\"intent\":\"...\",\"reply\":\"...\"}，"

@@ -360,6 +360,14 @@ class FeishuBot:
         if intent == "ssr_rewrite":
             self._run_ssr(chat_id, message_id, project_id, text)
             return
+        if intent == "ssr_need_input":
+            # 想启动 SSR 改写但还没给 TSR 内容：路由器已生成自然的引导话术
+            self.reply_text(
+                message_id,
+                reply
+                or "好，把要改写的 TSR 原文贴给我（含 desc、安全状态、ASIL 等字段），或给我 TSR ID 批次。",
+            )
+            return
         if intent == "interface_generation":
             self._run_generation(chat_id, message_id, project_id, text, input_path="")
             return
