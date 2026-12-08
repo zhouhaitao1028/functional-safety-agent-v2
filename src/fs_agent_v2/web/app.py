@@ -964,24 +964,19 @@ def create_app(
                     "quick_task": definition,
                     "message": "已答复。",
                 }
-            if len(request_text) < 20 and not re.search(
-                r"(?i)tsr|\bsr[-_ ]?\d|系统安全需求|需求描述|安全状态|asil",
-                request_text,
-            ):
-                if re.search(r"(?i)ssr|改写", request_text):
-                    # 纯触发词（如「ssr改写」）：当作等待输入，给引导提示
-                    message = (
-                        "请直接粘贴要改写的 TSR 原文（含 desc、安全状态、ASIL、"
-                        "PDU 等字段），或给出 TSR ID 批次及数据来源，"
-                        "我会按 ssr-requirement-rewrite 规范逐条改写。"
-                    )
-                else:
-                    message = (
-                        "这段内容看不出要改写的 TSR。请粘贴 TSR 原文"
-                        "（含 desc、安全状态、ASIL、PDU 等字段）"
-                        "或给出 TSR ID 批次及数据来源，我再按规范逐条改写；"
-                        "输入不足以支撑改写时不会凭空编造方案。"
-                    )
+            # 短输入且无 TSR 结构特征（ID 模式或 desc 字段）一律引导，防止
+            # 「TSR 改写为 SSR」这类只提关键词的触发语被当成改写内容硬生成
+            has_tsr_structure = bool(
+                re.search(r"(?i)\bTSR_[A-Za-z0-9_]+_\d", request_text)
+                or re.search(r"(?i)\bdesc\s*[：:]", request_text)
+            )
+            if len(request_text) < 20 and not has_tsr_structure:
+                message = (
+                    "还没收到可改写的内容。请粘贴 TSR 原文（含 desc、安全状态、"
+                    "ASIL、PDU 等字段），或给出 TSR ID 批次及数据来源，"
+                    "我会按 ssr-requirement-rewrite 规范逐条改写；"
+                    "输入不足时不会凭空编造方案。"
+                )
                 append_flow_message(
                     "assistant",
                     message,
