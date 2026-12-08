@@ -115,6 +115,11 @@ class ChatRequest(BaseModel):
     model: Literal["deepseek-flash", "deepseek-v4-pro"] = "deepseek-flash"
 
 
+class RouteIntentRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=8000)
+    project_id: str = ""
+
+
 QUICK_TASKS = {
     "interface_generation": {
         "id": "interface_generation",
@@ -655,6 +660,61 @@ def create_app(
             "state": "active",
             "project": engine.projects.restore_project(project_id, "web-user"),
         }
+
+    @app.post("/api/route_intent")
+    async def route_intent(body: RouteIntentRequest):
+        """LLM 意图路由：供飞书机器人替代关键词规则堆栈判定消息去向。"""
+        engine = app.state.engine
+        state_line = ""
+        if body.project_id:
+            try:
+                memory = engine.working_memory(body.project_id)
+                state_line = (
+                    f"\n[当前项目状态] 任务状态：{memory.get('state', '空闲')}；"
+                    f"最近产物：{memory.get('last_overview') or '无'}"
+                )
+            except Exception:
+                state_line = "\n[当前项目状态] 任务状态：空闲"
+        valid = {"chat", "status", "ssr_rewrite", "interface_generation", "compare"}
+        try:
+            client = _deepseek_client(engine, "manager_agent", "deepseek-flash")
+            raw = client.complete(
+                [
+                    {
+                        "role": "system",
+                        "content": (
+                            "你是「功能安全 Agent」飞书机器人的意图路由器，"
+                            "面向汽车电子功能安全工程师。可选意图：\n"
+                            "- chat：闲聊、问候、问你是谁/为什么在这、询问功能用法"
+                            "或其他不像任务的消息。reply 字段用中文口语回答，2-3 句，"
+                            "可介绍能力：发 zip/xlsx 接口包自动生成《软件组件接口收发"
+                            "总览表》；「对比接口总览表」做新旧对比；粘贴 TSR 原文或"
+                            " ID 批次做 SSR 需求改写；问「任务进度」查状态。\n"
+                            "- status：询问任务进度/状态/最近产物。reply 基于给出的"
+                            "项目状态信息用中文简短回答。\n"
+                            "- ssr_rewrite：要求 TSR 改写 SSR，或消息本身是 TSR 原文"
+                            "/批次（含 TSR ID 模式或 desc、ASIL、安全状态等字段）。"
+                            "reply 留空。\n"
+                            "- interface_generation：要求生成接口总览表。reply 留空。\n"
+                            "- compare：要求新旧总览表对比。reply 留空。\n"
+                            "只输出一行 JSON：{\"intent\":\"...\",\"reply\":\"...\"}，"
+                            "不要输出其他内容。"
+                            + state_line
+                        ),
+                    },
+                    {"role": "user", "content": body.text[:4000]},
+                ],
+                [],
+            )
+            match = re.search(r"\{.*\}", raw.get("content", ""), re.S)
+            data = json.loads(match.group(0)) if match else {}
+            intent = str(data.get("intent", "chat"))
+            if intent not in valid:
+                intent = "chat"
+            reply = str(data.get("reply") or "")
+        except Exception:
+            intent, reply = "chat", ""
+        return {"intent": intent, "reply": reply}
 
     @app.post("/api/chat")
     async def chat(body: ChatRequest):

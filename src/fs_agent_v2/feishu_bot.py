@@ -120,6 +120,16 @@ class BackendClient:
         response.raise_for_status()
         return response.json()["reply"]
 
+    def route_intent(self, project_id: str, text: str) -> dict:
+        """LLM 意图路由：判定消息应去往哪个任务流或直接答复。"""
+        response = self.session.post(
+            f"{BASE_URL}/api/route_intent",
+            json={"text": text, "project_id": project_id},
+            timeout=60,
+        )
+        response.raise_for_status()
+        return response.json()
+
     def last_message_id(self, project_id: str) -> str:
         response = self.session.get(
             f"{BASE_URL}/api/projects/{project_id}/messages", params={"limit": 1}
@@ -335,28 +345,38 @@ class FeishuBot:
                 f"当前任务状态：{memory.get('state', '空闲')}\n最近产物：{memory.get('last_overview', '无')}",
             )
             return
-        has_tsr_content = bool(
-            re.search(r"(?i)\bTSR_[A-Za-z0-9_]+_\d", text)
-        ) or ("desc" in lowered and re.search(r"(?i)asil|安全状态", text))
-        if re.search(r"(?i)ssr|改写", text) or has_tsr_content:
-            # SSR 需求描述改写：触发词或 TSR 原文特征都路由到 ssr 快任务
-            self._run_ssr(chat_id, message_id, project_id, text)
-            return
-        if (
-            "对比" in text
-            or "比较" in text
-            or ("生成" in text and "总览" in text)
-            or PATH_PATTERN.search(text)
-        ):
+        if PATH_PATTERN.search(text):
             # 含文件路径的消息（如引擎追问"请提供旧表路径"后的回答）原样透传，
             # 让引擎自己的意图解析去提取路径。
             self._run_generation(chat_id, message_id, project_id, text, input_path="")
             return
-        # 其余消息走模型对话兜底；模型不可用时退回帮助文本
+        # 其余消息一律先走 LLM 意图路由，不再堆关键词规则
         try:
-            self.reply_text(message_id, self.backend.chat(text))
+            route = self.backend.route_intent(project_id, text)
         except Exception:
-            self.reply_text(message_id, HELP_TEXT)
+            route = {"intent": "chat", "reply": ""}
+        intent = str(route.get("intent", "chat"))
+        reply = str(route.get("reply") or "")
+        if intent == "ssr_rewrite":
+            self._run_ssr(chat_id, message_id, project_id, text)
+            return
+        if intent == "interface_generation":
+            self._run_generation(chat_id, message_id, project_id, text, input_path="")
+            return
+        if intent == "compare":
+            self.reply_text(
+                message_id,
+                reply
+                or "请把新旧两份总览表路径发给我（或先发新表文件，再发旧表文件），我来对比。",
+            )
+            return
+        if not reply:
+            # 路由器没给回复（或路由失败）时退回对话兜底
+            try:
+                reply = self.backend.chat(text)
+            except Exception:
+                reply = HELP_TEXT
+        self.reply_text(message_id, reply)
 
     def _handle_file(self, chat_id: str, message_id: str, content: dict) -> None:
         filename = Path(content.get("file_name", "upload.zip")).name
