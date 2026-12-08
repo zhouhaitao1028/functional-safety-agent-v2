@@ -9,6 +9,7 @@ import json
 import re
 import sqlite3
 import threading
+from datetime import datetime
 from typing import Literal
 import uuid
 
@@ -920,6 +921,46 @@ def create_app(
                     "required_fields": ["request"],
                     "message": message,
                 }
+            chitchat = {
+                "你是谁",
+                "你好",
+                "hello",
+                "hi",
+                "你是干什么的",
+                "你能做什么",
+                "你会什么",
+                "介绍一下你自己",
+            }
+            if request_text.lower() in chitchat:
+                client = _deepseek_client(
+                    engine, definition["agent_id"], body.model
+                )
+                reply = client.complete(
+                    [
+                        {
+                            "role": "system",
+                            "content": (
+                                "你是 ssr_requirement_rewrite_engineer"
+                                "（SSR需求描述改写 Engineer），负责把上游 TSR "
+                                "逐条改写为合规 SSR 需求描述并规划表格落位。"
+                                "请用两三句话口语化回答身份与能力，"
+                                "并提示：粘贴 TSR 原文或 ID 批次即可开始改写。"
+                            ),
+                        },
+                        {"role": "user", "content": request_text},
+                    ],
+                    [],
+                )
+                append_flow_message(
+                    "assistant",
+                    reply.get("content", ""),
+                    {"channel": "chat"},
+                )
+                return {
+                    "state": "completed",
+                    "quick_task": definition,
+                    "message": "已答复。",
+                }
             progress_message = append_flow_message(
                 "assistant",
                 "已收到 SSR 改写请求，正在按 ssr-requirement-rewrite 规范逐条生成方案…",
@@ -983,7 +1024,7 @@ def create_app(
                     },
                 ]
                 reply = client.complete(messages, [])
-            except FunctionalSafetyError as exc:
+            except Exception as exc:  # noqa: BLE001 - 统一转成失败消息，避免卡执行中
                 message = f"SSR 改写执行失败：{exc}"
                 append_flow_message(
                     "assistant",

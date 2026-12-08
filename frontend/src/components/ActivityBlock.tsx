@@ -1,11 +1,19 @@
 import { Check, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
+interface ActivityStep {
+  state: 'done' | 'active' | 'pending'
+  label: string
+  detail?: string
+}
+
 interface ActivityBlockProps {
   phase: 'running' | 'done'
   intentSummary?: string
   confidence?: number
   durationSeconds?: number
+  steps?: ActivityStep[]
+  doneLabel?: string
 }
 
 function Step({
@@ -62,6 +70,8 @@ export function ActivityBlock({
   intentSummary,
   confidence,
   durationSeconds,
+  steps,
+  doneLabel,
 }: ActivityBlockProps) {
   if (phase === 'done') {
     return (
@@ -70,7 +80,7 @@ export function ActivityBlock({
           <Check className="h-3 w-3" />
         </span>
         <span>
-          确定性执行完成
+          {doneLabel ?? '确定性执行完成'}
           {typeof durationSeconds === 'number'
             ? ` · 用时 ${durationSeconds.toLocaleString(undefined, {
                 maximumFractionDigits: 1,
@@ -82,6 +92,13 @@ export function ActivityBlock({
     )
   }
 
+  const defaultSteps: ActivityStep[] = [
+    { state: 'done', label: '理解意图', detail: intentSummary ? `${intentSummary}${typeof confidence === 'number' ? ` · 置信度 ${Math.round(confidence * 100)}%` : ''}` : undefined },
+    { state: 'active', label: '执行确定性工具', detail: '文件处理与校验由代码完成' },
+    { state: 'pending', label: '输出结果与证据' },
+  ]
+  const activitySteps = steps ?? defaultSteps
+
   return (
     <div className="flex">
       <div className="mr-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary to-accent-foreground text-primary-foreground shadow-sm">
@@ -90,17 +107,15 @@ export function ActivityBlock({
       <div className="min-w-0 flex-1 pt-1">
         <p className="shimmer-text text-sm font-medium">正在执行任务…</p>
         <div className="mt-3">
-          <Step
-            state="done"
-            label="理解意图"
-            detail={
-              intentSummary
-                ? `${intentSummary}${typeof confidence === 'number' ? ` · 置信度 ${Math.round(confidence * 100)}%` : ''}`
-                : undefined
-            }
-          />
-          <Step state="active" label="执行确定性工具" detail="文件处理与校验由代码完成" />
-          <Step state="pending" label="输出结果与证据" isLast />
+          {activitySteps.map((step, index) => (
+            <Step
+              key={step.label}
+              state={step.state}
+              label={step.label}
+              detail={step.detail}
+              isLast={index === activitySteps.length - 1}
+            />
+          ))}
         </div>
       </div>
     </div>

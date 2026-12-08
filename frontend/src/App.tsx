@@ -441,6 +441,7 @@ export default function App() {
           detail={detail}
           busy={projectBusy}
           optimisticMessage={optimisticRequest}
+          quickTaskId={mode.kind === 'quick' ? mode.id : undefined}
           onStarter={(task, preset) => {
             setMode(task === 'general' ? { kind: 'general' } : { kind: 'quick', id: task })
             // 追溯类子入口可能携带预置请求模板，项目创建后回填输入框

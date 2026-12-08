@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+﻿import { useEffect, useRef } from 'react'
 import { Check } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { ActivityBlock } from '@/components/ActivityBlock'
@@ -17,6 +17,7 @@ interface ConversationProps {
   detail: ProjectDetail | null
   busy: boolean
   optimisticMessage: string
+  quickTaskId?: string
   onStarter: (task: 'general' | 'interface_generation' | 'ssr_requirement_rewrite', presetRequest?: string) => void
   onApprovePlan: () => void
   onRunWorkflow: () => void
@@ -40,6 +41,7 @@ export function Conversation({
   detail,
   busy,
   optimisticMessage,
+  quickTaskId,
   onStarter,
   onApprovePlan,
   onRunWorkflow,
@@ -47,6 +49,15 @@ export function Conversation({
   onRetryRequest,
 }: ConversationProps) {
   const bottomRef = useRef<HTMLDivElement>(null)
+
+  const ssrSteps = [
+    { state: 'done' as const, label: '解析技能规范', detail: 'ssr-requirement-rewrite 改写规则已加载' },
+    { state: 'active' as const, label: '按规范逐条改写', detail: '模型生成 SSR 描述与列值规划' },
+    { state: 'pending' as const, label: '输出方案与待确认清单' },
+  ]
+  const activitySteps = quickTaskId === 'ssr_requirement_rewrite' ? ssrSteps : undefined
+  const activityDoneLabel =
+    quickTaskId === 'ssr_requirement_rewrite' ? 'SSR 改写方案生成完成' : undefined
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -165,12 +176,13 @@ export function Conversation({
                   phase="running"
                   intentSummary={intent?.summary}
                   confidence={intent?.confidence}
+                  steps={activitySteps}
                 />
                 <TaskProgress active={running} />
               </>
             ) : null}
             {activityDone ? (
-              <ActivityBlock phase="done" durationSeconds={durationSeconds} />
+              <ActivityBlock phase="done" durationSeconds={durationSeconds} doneLabel={activityDoneLabel} />
             ) : null}
             {resultCard}
             {visibleMessages.map(renderMessage)}
@@ -185,12 +197,13 @@ export function Conversation({
                   phase="running"
                   intentSummary={intent?.summary}
                   confidence={intent?.confidence}
+                  steps={activitySteps}
                 />
                 <TaskProgress active={running} />
               </>
             ) : null}
             {activityDone ? (
-              <ActivityBlock phase="done" durationSeconds={durationSeconds} />
+              <ActivityBlock phase="done" durationSeconds={durationSeconds} doneLabel={activityDoneLabel} />
             ) : null}
             {resultCard}
           </>
