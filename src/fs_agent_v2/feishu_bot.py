@@ -98,6 +98,14 @@ class BackendClient:
         response.raise_for_status()
         return response.json()
 
+    def run_ssr_task(self, project_id: str, request: str) -> dict:
+        response = self.session.post(
+            f"{BASE_URL}/api/projects/{project_id}/quick-tasks/ssr_requirement_rewrite/run",
+            json={"request": request, "input_path": "", "secondary_input_path": ""},
+        )
+        response.raise_for_status()
+        return response.json()
+
     def working_memory(self, project_id: str) -> dict:
         response = self.session.get(f"{BASE_URL}/api/projects/{project_id}/memory")
         response.raise_for_status()
@@ -146,12 +154,14 @@ class BackendClient:
                 if row.get("role") != "assistant":
                     continue
                 meta = row.get("metadata") or {}
-                if meta.get("channel") == "software_interface" and meta.get(
-                    "state"
-                ) in TERMINAL_STATES:
+                if meta.get("channel") in (
+                    "software_interface",
+                    "ssr_rewrite",
+                ) and meta.get("state") in TERMINAL_STATES:
                     return {
                         "state": meta.get("state", ""),
                         "message": row.get("content", ""),
+                        "artifacts": meta.get("result_artifacts") or [],
                         "memory": self.working_memory(project_id),
                     }
             time.sleep(POLL_INTERVAL)
@@ -324,6 +334,10 @@ class FeishuBot:
                 f"当前任务状态：{memory.get('state', '空闲')}\n最近产物：{memory.get('last_overview', '无')}",
             )
             return
+        if re.search(r"(?i)ssr|改写", text):
+            # SSR 需求描述改写：把 TSR 原文/批次发给 ssr 快任务
+            self._run_ssr(chat_id, message_id, project_id, text)
+            return
         if (
             "对比" in text
             or "比较" in text
@@ -375,6 +389,20 @@ class FeishuBot:
             chat_id, message_id, project_id, "生成接口总览表", input_path=server_path
         )
 
+    def _run_ssr(
+        self, chat_id: str, message_id: str, project_id: str, text: str
+    ) -> None:
+        baseline = self.backend.last_message_id(project_id)
+        result = self.backend.run_ssr_task(project_id, text)
+        if result.get("state") == "busy":
+            self.reply_text(message_id, result.get("message", "任务忙，请稍后再试。"))
+            return
+        if result.get("state") not in ("executing", "completed"):
+            self.reply_text(message_id, result.get("message", "任务启动失败。"))
+            return
+        final = self.backend.wait_completion(project_id, baseline)
+        self._deliver(chat_id, message_id, project_id, final)
+
     def _run_generation(
         self, chat_id: str, message_id: str, project_id: str, text: str, input_path: str
     ) -> None:
@@ -408,6 +436,17 @@ class FeishuBot:
         if state == "completed":
             if detail:
                 self.reply_text(message_id, detail)
+            artifact_sent = False
+            for row in final.get("artifacts") or []:
+                path = str((row or {}).get("path", ""))
+                if path and Path(path).is_file():
+                    artifact_sent = True
+                    if not self.send_file(chat_id, Path(path)):
+                        self.reply_text(
+                            message_id, f"产物回传失败，文件在本机：{path}"
+                        )
+            if artifact_sent:
+                return
             overview = str(memory.get("last_overview", ""))
             if overview and Path(overview).is_file():
                 if not self.send_file(chat_id, Path(overview)):
@@ -427,6 +466,8 @@ HELP_TEXT = (
     "1. 直接发 zip/xlsx 接口包文件 → 自动生成《软件组件接口收发总览表》并回传\n"
     "2. 发「生成接口总览表」→ 用上次的输入再跑一次\n"
     "3. 发「状态」→ 查看当前任务进度与最近产物\n"
+    "4. 发「SSR改写」+ TSR 原文或批次 → 按 ssr-requirement-rewrite 规范改写为"
+    "SSR 需求描述，回传改写方案\n"
     "复杂任务（Manager 规划、追溯确认、对比分析）请使用网页控制台。"
 )
 
