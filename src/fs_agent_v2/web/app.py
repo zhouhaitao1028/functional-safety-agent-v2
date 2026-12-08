@@ -1063,6 +1063,19 @@ def create_app(
                 "已收到 SSR 改写请求，正在按 ssr-requirement-rewrite 规范逐条生成方案…",
                 {"channel": "ssr_rewrite", "state": "executing"},
             )
+            _prior_value = (
+                engine.execution.get_working_memory(project_id, "software_interface")
+                or {}
+            ).get("value") or {}
+            engine.execution.set_working_memory(
+                project_id,
+                "software_interface",
+                {
+                    **_prior_value,
+                    "state": "running",
+                    "last_task": "ssr_requirement_rewrite",
+                },
+            )
             engine.execution.record_event(
                 project_id,
                 "quick_task_progress",
@@ -1132,6 +1145,21 @@ def create_app(
                         "error": str(exc),
                     },
                 )
+                _prior_value = (
+                    engine.execution.get_working_memory(
+                        project_id, "software_interface"
+                    )
+                    or {}
+                ).get("value") or {}
+                engine.execution.set_working_memory(
+                    project_id,
+                    "software_interface",
+                    {
+                        **_prior_value,
+                        "state": "failed",
+                        "last_task": "ssr_requirement_rewrite",
+                    },
+                )
                 return {
                     "state": "failed",
                     "quick_task": definition,
@@ -1157,6 +1185,20 @@ def create_app(
                 f"SSR改写方案_{datetime.now():%Y%m%d_%H%M%S}.md"
             )
             artifact_path.write_text(content, encoding="utf-8")
+            _prior_value = (
+                engine.execution.get_working_memory(project_id, "software_interface")
+                or {}
+            ).get("value") or {}
+            engine.execution.set_working_memory(
+                project_id,
+                "software_interface",
+                {
+                    **_prior_value,
+                    "state": "completed",
+                    "last_task": "ssr_requirement_rewrite",
+                    "last_overview": str(artifact_path),
+                },
+            )
             message = (
                 "SSR 改写方案已生成，请核对每条 TSR→SSR 映射、列取值依据"
                 "与标黄待确认项；确认后按方案末尾的写入步骤在具备表格权限的"
