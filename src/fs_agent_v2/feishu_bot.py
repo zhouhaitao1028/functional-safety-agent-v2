@@ -26,7 +26,7 @@ BINDINGS_PATH = PROJECT_ROOT / "data" / "feishu_bindings.json"
 DOWNLOAD_DIR = PROJECT_ROOT / "data" / "feishu_downloads"
 POLL_INTERVAL = 3.0
 POLL_TIMEOUT = 900.0
-TERMINAL_STATES = {"completed", "failed", "needs_input", "answered"}
+TERMINAL_STATES = {"completed", "failed", "needs_input", "answered", "needs_clarification"}
 PATH_PATTERN = re.compile(r"[A-Za-z]:[\\/][^\s\"'，。；]+", re.IGNORECASE)
 
 
@@ -309,7 +309,11 @@ class FeishuBot:
         if not text:
             return
         lowered = text.lower()
-        if any(key in text for key in ("帮助", "怎么用", "help")) or lowered == "/help":
+        # 只把「就是在新手求助」的短消息当帮助请求，避免「XX怎么用」误拦截
+        stripped = re.sub(r"@_user_\d+", "", text).strip()
+        if stripped in ("帮助", "怎么用", "你会什么", "你能做什么", "功能") or (
+            lowered == "help" or stripped == "/help"
+        ):
             self.reply_text(message_id, HELP_TEXT)
             return
         project_id = self.backend.ensure_project(chat_id)

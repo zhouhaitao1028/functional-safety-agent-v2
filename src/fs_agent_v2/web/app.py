@@ -659,6 +659,9 @@ def create_app(
                     "提供旧表路径可做新旧对比；发「状态」可查任务进度。"
                     "更复杂的任务（Manager 规划、HARA、追溯确认等）请引导用户使用"
                     "网页控制台。请用中文简洁、专业地回答用户问题。"
+                    "像正常助手一样自然交流，直接回答问题本身；"
+                    "只有在用户询问你能做什么、或明显不知道怎么操作时，"
+                    "才介绍上述用法，不要每次回答都罗列功能清单。"
                 ),
             },
             {"role": "user", "content": body.message},
@@ -1249,6 +1252,34 @@ def create_app(
                 effective_secondary_input,
                 intent["version_ordering"],
             )
+            if not primary_path:
+                # 输入解析链没能确定任何输入文件：显式回 needs_input，
+                # 而不是让 pydantic 校验崩溃（崩溃会导致机器人干等超时）。
+                message = (
+                    "未能确定输入文件：请直接发送 zip/xlsx 接口包文件，"
+                    "或在消息中写明接口总览表的完整路径。"
+                )
+                append_flow_message(
+                    "assistant",
+                    message,
+                    {
+                        "channel": "software_interface",
+                        "state": "needs_input",
+                        "intent": intent,
+                    },
+                )
+                engine.execution.set_working_memory(
+                    project_id,
+                    "software_interface",
+                    {**memory_state, "state": "needs_input"},
+                )
+                return {
+                    "state": "needs_input",
+                    "quick_task": definition,
+                    "interpretation": intent,
+                    "required_fields": ["input_path"],
+                    "message": message,
+                }
             template = SoftwareInterfacePlanRequest(
                 operation=intent["operation"],
                 primary_path=primary_path,
