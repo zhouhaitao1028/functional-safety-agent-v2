@@ -165,9 +165,15 @@ export function useConsoleMutations(projectId: string) {
   })
 
   const runQuickTask = useMutation({
-    mutationFn: (body: Record<string, unknown>) =>
+    mutationFn: ({
+      taskId,
+      body,
+    }: {
+      taskId: string
+      body: Record<string, unknown>
+    }) =>
       api<QuickTaskResponse>(
-        `/api/projects/${encodeURIComponent(projectId)}/quick-tasks/interface_generation/run`,
+        `/api/projects/${encodeURIComponent(projectId)}/quick-tasks/${encodeURIComponent(taskId)}/run`,
         { method: 'POST', body: JSON.stringify(body) },
       ),
     onSuccess: invalidateProject,

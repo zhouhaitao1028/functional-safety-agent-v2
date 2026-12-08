@@ -124,7 +124,17 @@ QUICK_TASKS = {
         "input_type": "software_interface_package",
         "plan_approval": "automatic",
         "result_approval": "human",
-    }
+    },
+    "ssr_requirement_rewrite": {
+        "id": "ssr_requirement_rewrite",
+        "title": "SSR需求描述改写",
+        "description": "按 ssr-requirement-rewrite 规范把上游 TSR 逐条改写为合规 SSR 需求描述，输出列值规划、准入自评与待确认清单。",
+        "agent_id": "ssr_requirement_rewrite_engineer",
+        "input_label": "TSR 批次或原文",
+        "input_type": "text",
+        "plan_approval": "automatic",
+        "result_approval": "human",
+    },
 }
 
 # 每个项目一把执行锁：快速任务已改为后台线程异步执行，防止并发跑同一项目
@@ -891,7 +901,165 @@ def create_app(
             )
             return row
 
+        def run_ssr_rewrite_flow() -> dict:
+            """SSR需求描述改写：技能规范驱动的模型执行，产出改写方案落盘。"""
+            request_text = body.request.strip()
+            if not request_text or request_text == "生成软件接口总览表":
+                message = (
+                    "请提供要改写的内容：TSR ID 批次（需配合本地/飞书数据说明来源）"
+                    "或直接粘贴 TSR 原文（desc、安全状态、ASIL、PDU 等字段）。"
+                )
+                append_flow_message(
+                    "assistant",
+                    message,
+                    {"channel": "ssr_rewrite", "state": "needs_input"},
+                )
+                return {
+                    "state": "needs_input",
+                    "quick_task": definition,
+                    "required_fields": ["request"],
+                    "message": message,
+                }
+            progress_message = append_flow_message(
+                "assistant",
+                "已收到 SSR 改写请求，正在按 ssr-requirement-rewrite 规范逐条生成方案…",
+                {"channel": "ssr_rewrite", "state": "executing"},
+            )
+            engine.execution.record_event(
+                project_id,
+                "quick_task_progress",
+                {
+                    "stage": "tool_running",
+                    "operation": "ssr_requirement_rewrite",
+                    "message_id": progress_message["id"],
+                },
+            )
+            try:
+                skills = engine.registry.skill_documents(definition["agent_id"])
+                skill_block = "\n\n---\n\n".join(
+                    stored.instructions for stored in skills
+                )
+                long_term = engine.execution.memories(
+                    project_id,
+                    agent_id=definition["agent_id"],
+                    status="confirmed",
+                    limit=10,
+                )
+                conversation = engine.load_messages(project_id, limit=12)
+                conversation_block = "\n".join(
+                    f"{row.get('role', 'user')}: {row.get('content', '')}"
+                    for row in conversation
+                )
+                client = _deepseek_client(
+                    engine, definition["agent_id"], body.model
+                )
+                messages = [
+                    {
+                        "role": "system",
+                        "content": (
+                            "你是 ssr_requirement_rewrite_engineer"
+                            "（SSR需求描述改写 Engineer），"
+                            "严格按以下技能规范把上游 TSR 逐条改写为合规 SSR 需求描述。"
+                            "输出改写方案：每条 TSR 给出 SSR 编号、四层结构需求描述"
+                            "（或条件判断式/预期功能限制等规定句式）、"
+                            "落位页与系列、G/H/K/P/Q/R 等列取值及依据、"
+                            "准入自评结论、待人工确认（标黄）清单。"
+                            "当前为网页控制台环境，不能直接调用 lark-cli 写飞书表格，"
+                            "请在方案末尾列出待执行写入步骤"
+                            "（对应 skills/ssr-requirement-rewrite/scripts/ 的脚本"
+                            "与 config.json 需核对的参数）。\n\n"
+                            f"{skill_block}"
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": (
+                            "本对话近期消息（供上下文参考）：\n"
+                            f"{conversation_block or '（无）'}\n\n"
+                            "该项目已确认的长期记忆：\n"
+                            f"{json.dumps(long_term, ensure_ascii=False) if long_term else '（无）'}\n\n"
+                            f"本次改写请求：\n{request_text}"
+                        ),
+                    },
+                ]
+                reply = client.complete(messages, [])
+            except FunctionalSafetyError as exc:
+                message = f"SSR 改写执行失败：{exc}"
+                append_flow_message(
+                    "assistant",
+                    message,
+                    {
+                        "channel": "ssr_rewrite",
+                        "state": "failed",
+                        "error": str(exc),
+                    },
+                )
+                return {
+                    "state": "failed",
+                    "quick_task": definition,
+                    "message": message,
+                    "error": str(exc),
+                }
+            content = reply.get("content", "")
+            if not isinstance(content, str) or not content.strip():
+                message = "SSR 改写未返回内容，请重试或换用 deepseek-v4-pro。"
+                append_flow_message(
+                    "assistant",
+                    message,
+                    {"channel": "ssr_rewrite", "state": "failed"},
+                )
+                return {
+                    "state": "failed",
+                    "quick_task": definition,
+                    "message": message,
+                }
+            outputs_dir = engine.projects.project_dir(project_id) / "ssr_outputs"
+            outputs_dir.mkdir(parents=True, exist_ok=True)
+            artifact_path = outputs_dir / (
+                f"SSR改写方案_{datetime.now():%Y%m%d_%H%M%S}.md"
+            )
+            artifact_path.write_text(content, encoding="utf-8")
+            message = (
+                "SSR 改写方案已生成，请核对每条 TSR→SSR 映射、列取值依据"
+                "与标黄待确认项；确认后按方案末尾的写入步骤在具备表格权限的"
+                "环境执行写入。"
+            )
+            append_flow_message(
+                "assistant",
+                message,
+                {
+                    "channel": "ssr_rewrite",
+                    "state": "completed",
+                    "result_artifacts": [
+                        {
+                            "type": "ssr_rewrite_plan",
+                            "path": str(artifact_path),
+                        }
+                    ],
+                    "model": body.model,
+                },
+            )
+            engine.execution.set_working_memory(
+                project_id,
+                "ssr_rewrite",
+                {
+                    "state": "completed",
+                    "last_request": request_text,
+                    "last_artifact": str(artifact_path),
+                },
+            )
+            return {
+                "state": "completed",
+                "quick_task": definition,
+                "message": message,
+                "result_artifacts": [
+                    {"type": "ssr_rewrite_plan", "path": str(artifact_path)}
+                ],
+            }
+
         def run_quick_task_flow() -> dict:
+            if task_id == "ssr_requirement_rewrite":
+                return run_ssr_rewrite_flow()
             if task_id != "interface_generation":
                 raise ContractError(f"quick task has no executor: {task_id}")
             conversation = engine.load_messages(project_id, limit=12)
@@ -1460,7 +1628,11 @@ def create_app(
             "user",
             body.request,
             {
-                "channel": "software_interface",
+                "channel": (
+                    "ssr_rewrite"
+                    if task_id == "ssr_requirement_rewrite"
+                    else "software_interface"
+                ),
                 "model": body.model,
             },
         )

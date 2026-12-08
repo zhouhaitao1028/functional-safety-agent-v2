@@ -17,7 +17,7 @@ interface ConversationProps {
   detail: ProjectDetail | null
   busy: boolean
   optimisticMessage: string
-  onStarter: (task: 'general' | 'interface_generation', presetRequest?: string) => void
+  onStarter: (task: 'general' | 'interface_generation' | 'ssr_requirement_rewrite', presetRequest?: string) => void
   onApprovePlan: () => void
   onRunWorkflow: () => void
   onApproveResult: () => void

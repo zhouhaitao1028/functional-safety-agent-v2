@@ -116,10 +116,13 @@ export default function App() {
     // 尚未生成计划的新项目不做恢复，保留入口（主页任务卡片）选择的任务类型
     if (!detail.workplan) return
     const source = detail.workplan.provenance?.source
+    const quickTaskId = detail.workplan.provenance?.quick_task_id
     setMode(
-      source === 'quick_task_router'
-        ? { kind: 'quick', id: 'interface_generation' }
-        : { kind: 'general' },
+      source === 'quick_task_router' && quickTaskId
+        ? { kind: 'quick', id: String(quickTaskId) }
+        : source === 'quick_task_router'
+          ? { kind: 'quick', id: 'interface_generation' }
+          : { kind: 'general' },
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeProjectId, detail])
@@ -233,13 +236,17 @@ export default function App() {
     }
     const sentRequest = request.trim()
     setOptimisticRequest(sentRequest)
+    const quickTaskId = mode.kind === 'quick' ? mode.id : 'interface_generation'
     mutations.runQuickTask.mutate(
       {
-        request: sentRequest,
-        input_path: cleanPath(inputPath),
-        secondary_input_path: cleanPath(secondaryPath),
-        max_evidence: 1000,
-        model,
+        taskId: quickTaskId,
+        body: {
+          request: sentRequest,
+          input_path: cleanPath(inputPath),
+          secondary_input_path: cleanPath(secondaryPath),
+          max_evidence: 1000,
+          model,
+        },
       },
       {
         onSuccess: (response) => {

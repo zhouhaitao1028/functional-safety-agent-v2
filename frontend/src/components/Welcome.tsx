@@ -1,7 +1,7 @@
-import { ArrowRight, FileText, Link2, ShieldAlert, Target } from 'lucide-react'
+import { ArrowRight, FileText, Link2, PenLine, ShieldAlert, Target } from 'lucide-react'
 
 interface WelcomeProps {
-  onStarter: (task: 'general' | 'interface_generation', presetRequest?: string) => void
+  onStarter: (task: 'general' | 'interface_generation' | 'ssr_requirement_rewrite', presetRequest?: string) => void
 }
 
 // 追溯类子任务的预置请求模板：走通用 Manager 流程，用户补路径后发送
@@ -91,6 +91,14 @@ export function Welcome({ onStarter }: WelcomeProps) {
               >
                 <Link2 className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <span className="flex-1">软件接口总览表生成 / 对比追溯</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+              </button>
+              <button
+                className="flex w-full items-center gap-2.5 rounded-lg border bg-background px-3.5 py-2.5 text-left text-sm transition-colors hover:border-primary/40 hover:bg-accent/60"
+                onClick={() => onStarter('ssr_requirement_rewrite')}
+              >
+                <PenLine className="h-4 w-4 shrink-0 text-muted-foreground" />
+                <span className="flex-1">SSR 需求描述改写（TSR→SSR）</span>
                 <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               </button>
               <button
