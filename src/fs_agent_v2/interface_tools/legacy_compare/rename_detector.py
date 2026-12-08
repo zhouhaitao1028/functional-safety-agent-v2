@@ -126,6 +126,7 @@ class SourceRow:
     data_type_level2: str
     data_type: str
     signal: str
+    key_signature: str
     key_text: str
     core_text: str
     values: tuple[str, ...]
@@ -149,18 +150,31 @@ def write_rename_candidates_from_sources(
     config: RenameConfig | None = None,
     excluded_new_rows: set[int] | None = None,
     excluded_old_rows: set[int] | None = None,
+    skip_candidates: bool = False,
 ) -> int:
     if RENAME_CANDIDATE_SHEET in workbook.sheetnames:
         del workbook[RENAME_CANDIDATE_SHEET]
     sheet = workbook.create_sheet(RENAME_CANDIDATE_SHEET)
+    effective_config = config or RenameConfig()
+    if skip_candidates:
+        _write_direct_sheet(
+            sheet,
+            [],
+            _direct_source_headers(new_sheet, effective_config.source_column_offset),
+        )
+        return 0
     candidates = find_rename_candidates_from_sources(
         new_sheet,
         old_sheet,
-        config or RenameConfig(),
+        effective_config,
         excluded_new_rows=excluded_new_rows,
         excluded_old_rows=excluded_old_rows,
     )
-    _write_direct_sheet(sheet, candidates, _direct_source_headers(new_sheet))
+    _write_direct_sheet(
+        sheet,
+        candidates,
+        _direct_source_headers(new_sheet, effective_config.source_column_offset),
+    )
     return len(candidates)
 
 
@@ -176,20 +190,29 @@ def find_rename_candidates_from_sources(
         config.key_columns,
         config.included_modules,
         excluded_row_indexes=excluded_new_rows,
+        source_column_offset=config.source_column_offset,
     )
     old_rows = _collect_source_rows(
         old_sheet,
         config.key_columns,
         config.included_modules,
         excluded_row_indexes=excluded_old_rows,
+        source_column_offset=config.source_column_offset,
     )
     new_presence = _build_signal_presence(new_rows)
     old_presence = _build_signal_presence(old_rows)
     old_index = _build_ngram_index(old_rows, config)
+    old_exact_index = _build_exact_key_index(old_rows)
     all_candidates: list[DirectRenameCandidate] = []
 
     for new_row in new_rows:
-        candidate_ids = _recall_old_candidates(new_row, old_rows, old_index, config)
+        candidate_ids = _recall_old_candidates(
+            new_row,
+            old_rows,
+            old_index,
+            config,
+            old_exact_index,
+        )
         for old_id in candidate_ids:
             old_row = old_rows[old_id]
             if _is_coexisting_signal_pair(new_row, old_row, new_presence, old_presence):
@@ -198,7 +221,13 @@ def find_rename_candidates_from_sources(
             if candidate is not None:
                 all_candidates.append(candidate)
 
-    all_candidates.sort(key=lambda candidate: candidate.score, reverse=True)
+    all_candidates.sort(
+        key=lambda candidate: (
+            candidate.score,
+            _full_signal_similarity(candidate.new_row, candidate.old_row),
+        ),
+        reverse=True,
+    )
     selected: list[DirectRenameCandidate] = []
     used_new: set[int] = set()
     used_old: set[int] = set()
@@ -550,15 +579,20 @@ def _collect_source_rows(
     key_columns: tuple[int, ...],
     included_modules: frozenset[str] | None = None,
     excluded_row_indexes: set[int] | None = None,
+    source_column_offset: int = 0,
 ) -> list[SourceRow]:
     rows: list[SourceRow] = []
     for row_idx in range(2, sheet.max_row + 1):
         if excluded_row_indexes is not None and row_idx in excluded_row_indexes:
             continue
-        module = _cell_text(sheet.cell(row_idx, MODULE_COLUMN).value)
+        module = _cell_text(
+            sheet.cell(row_idx, MODULE_COLUMN + source_column_offset).value
+        )
         if included_modules is not None and module not in included_modules:
             continue
-        signal = _cell_text(sheet.cell(row_idx, SIGNAL_COLUMN).value)
+        signal = _cell_text(
+            sheet.cell(row_idx, SIGNAL_COLUMN + source_column_offset).value
+        )
         key_text = _normalized_key_for_row(sheet, row_idx, key_columns)
         if not signal or not key_text:
             continue
@@ -566,17 +600,56 @@ def _collect_source_rows(
             SourceRow(
                 row_idx=row_idx,
                 module=module,
-                direction=_cell_text(sheet.cell(row_idx, SIGNAL_DIRECTION_COLUMN).value),
-                param_method=_cell_text(sheet.cell(row_idx, PARAM_METHOD_COLUMN).value),
-                upstream=_cell_text(sheet.cell(row_idx, SIGNAL_UPSTREAM_COLUMN).value),
-                pp_topic=_cell_text(sheet.cell(row_idx, PP_TOPIC_COLUMN).value),
-                data_type_level1=_cell_text(sheet.cell(row_idx, DATA_TYPE_LEVEL1_COLUMN).value),
-                data_type_level2=_cell_text(sheet.cell(row_idx, DATA_TYPE_LEVEL2_COLUMN).value),
-                data_type=_cell_text(sheet.cell(row_idx, DATA_TYPE_COLUMN).value),
+                direction=_cell_text(
+                    sheet.cell(
+                        row_idx,
+                        SIGNAL_DIRECTION_COLUMN + source_column_offset,
+                    ).value
+                ),
+                param_method=_cell_text(
+                    sheet.cell(
+                        row_idx,
+                        PARAM_METHOD_COLUMN + source_column_offset,
+                    ).value
+                ),
+                upstream=_cell_text(
+                    sheet.cell(
+                        row_idx,
+                        SIGNAL_UPSTREAM_COLUMN + source_column_offset,
+                    ).value
+                ),
+                pp_topic=_cell_text(
+                    sheet.cell(row_idx, PP_TOPIC_COLUMN + source_column_offset).value
+                ),
+                data_type_level1=_cell_text(
+                    sheet.cell(
+                        row_idx,
+                        DATA_TYPE_LEVEL1_COLUMN + source_column_offset,
+                    ).value
+                ),
+                data_type_level2=_cell_text(
+                    sheet.cell(
+                        row_idx,
+                        DATA_TYPE_LEVEL2_COLUMN + source_column_offset,
+                    ).value
+                ),
+                data_type=_cell_text(
+                    sheet.cell(row_idx, DATA_TYPE_COLUMN + source_column_offset).value
+                ),
                 signal=signal,
+                key_signature=_key_signature_for_row(
+                    sheet,
+                    row_idx,
+                    key_columns,
+                ),
                 key_text=key_text,
                 core_text=_format_core(_signal_core(signal)),
-                values=tuple(_cell_text(sheet.cell(row_idx, col_idx).value) for col_idx in DIRECT_OUTPUT_SOURCE_COLUMNS),
+                values=tuple(
+                    _cell_text(
+                        sheet.cell(row_idx, col_idx + source_column_offset).value
+                    )
+                    for col_idx in DIRECT_OUTPUT_SOURCE_COLUMNS
+                ),
             )
         )
     return rows
@@ -594,22 +667,43 @@ def _build_ngram_index(rows: list[SourceRow], config: RenameConfig) -> dict[str,
     }
 
 
+def _build_exact_key_index(rows: list[SourceRow]) -> dict[str, list[int]]:
+    index: dict[str, list[int]] = defaultdict(list)
+    for row_id, row in enumerate(rows):
+        index[row.key_text].append(row_id)
+    return index
+
+
 def _recall_old_candidates(
     new_row: SourceRow,
     old_rows: list[SourceRow],
     old_index: dict[str, list[int]],
     config: RenameConfig,
+    old_exact_index: dict[str, list[int]] | None = None,
 ) -> list[int]:
     counts: Counter[int] = Counter()
     for ngram in _ngrams(new_row.key_text, config.ngram_size):
         counts.update(old_index.get(ngram, ()))
-    if not counts:
-        return []
-    return [
+    recalled = [
         row_id
         for row_id, _ in counts.most_common(config.max_candidates_per_row)
         if row_id < len(old_rows)
     ]
+    if old_exact_index is None:
+        return recalled
+
+    exact_ids = old_exact_index.get(new_row.key_text, [])
+    if len(exact_ids) > config.max_candidates_per_row:
+        exact_ids = sorted(
+            exact_ids,
+            key=lambda row_id: _full_signal_similarity(
+                new_row,
+                old_rows[row_id],
+            ),
+            reverse=True,
+        )[: config.max_candidates_per_row]
+    exact_set = set(exact_ids)
+    return exact_ids + [row_id for row_id in recalled if row_id not in exact_set]
 
 
 def _score_source_pair(
@@ -631,11 +725,22 @@ def _score_source_pair(
         return None
     if _normalize_text(new_row.signal) == _normalize_text(old_row.signal):
         return None
-    key_similarity = SequenceMatcher(None, new_row.key_text, old_row.key_text).ratio()
+    if config.key_threshold >= 1.0:
+        key_similarity = (
+            1.0
+            if new_row.key_signature == old_row.key_signature
+            else 0.0
+        )
+    else:
+        key_similarity = SequenceMatcher(
+            None,
+            new_row.key_text,
+            old_row.key_text,
+        ).ratio()
     if key_similarity < config.key_threshold:
         return None
-    signal_similarity = _lcs_similarity(new_row.core_text, old_row.core_text)
-    if signal_similarity < config.signal_threshold:
+    signal_similarity = _full_signal_similarity(new_row, old_row)
+    if signal_similarity <= config.signal_threshold:
         return None
     score = round(key_similarity * 60 + signal_similarity * 40)
     reasons = (
@@ -646,7 +751,7 @@ def _score_source_pair(
     if key_similarity < 0.95:
         risks.append("Key相似但并非完全一致")
     if signal_similarity < 0.70:
-        risks.append("Signal核心LCS相似度偏低")
+        risks.append("Signal接口公共子串相似度偏低")
     return DirectRenameCandidate(
         score=score,
         key_similarity=key_similarity,
@@ -772,9 +877,25 @@ def _normalized_key_for_row(sheet: Worksheet, row_idx: int, columns: tuple[int, 
     )
 
 
-def _direct_source_headers(sheet: Worksheet) -> list[str]:
+def _key_signature_for_row(
+    sheet: Worksheet,
+    row_idx: int,
+    columns: tuple[int, ...],
+) -> str:
+    return "\x1f".join(
+        _cell_text(sheet.cell(row_idx, col_idx).value)
+        for col_idx in columns
+        if col_idx > 0
+    )
+
+
+def _direct_source_headers(
+    sheet: Worksheet,
+    source_column_offset: int = 0,
+) -> list[str]:
     return [
-        _cell_text(sheet.cell(1, col_idx).value) or f"列{col_idx}"
+        _cell_text(sheet.cell(1, col_idx + source_column_offset).value)
+        or f"列{col_idx + source_column_offset}"
         for col_idx in DIRECT_OUTPUT_SOURCE_COLUMNS
     ]
 
@@ -832,6 +953,33 @@ def _ngrams(value: str, size: int) -> set[str]:
 
 def _normalize_text(value: str) -> str:
     return "".join(match.group(0).lower() for match in WORD_RE.finditer(value))
+
+
+def _full_signal_similarity(new_row: SourceRow, old_row: SourceRow) -> float:
+    return _common_substring_min_ratio(
+        _normalize_text(new_row.signal),
+        _normalize_text(old_row.signal),
+    )
+
+
+def _common_substring_min_ratio(left: str, right: str) -> float:
+    if not left or not right:
+        return 0.0
+
+    previous = [0] * (len(right) + 1)
+    longest = 0
+    for left_char in left:
+        current = [0]
+        for index, right_char in enumerate(right, start=1):
+            if left_char == right_char:
+                length = previous[index - 1] + 1
+                current.append(length)
+                longest = max(longest, length)
+            else:
+                current.append(0)
+        previous = current
+
+    return min(longest / len(left), longest / len(right))
 
 
 def _is_type_suffix_token(token: str) -> bool:

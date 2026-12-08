@@ -360,10 +360,6 @@ def _compare_worksheets_to_workbook(
         module: _build_key_index_for_rows(ws2, rows, config.key_columns)
         for module, rows in old_groups.items()
     }
-    new_module_indexes = {
-        module: _build_key_index_for_rows(ws1, rows, config.key_columns)
-        for module, rows in new_groups.items()
-    }
 
     result_row = 2
     total_diffs = 0
@@ -375,7 +371,7 @@ def _compare_worksheets_to_workbook(
     unchanged_new_rows: set[int] = set()
     unchanged_old_rows: set[int] = set()
     non_rename_modified_new_rows: set[int] = set()
-    non_rename_modified_old_rows: set[int] = set()
+    matched_old_rows: set[int] = set()
 
     for module, new_rows in new_groups.items():
         old_index = old_module_indexes.get(module, {})
@@ -386,8 +382,17 @@ def _compare_worksheets_to_workbook(
             has_difference = False
             change_parts: list[str] = []
 
-            if combined_key and combined_key in old_index:
-                match_row = old_index[combined_key]
+            match_row = _select_old_match(
+                ws1,
+                ws2,
+                source_row,
+                old_index.get(combined_key, []),
+                matched_old_rows,
+                compare_start,
+                compare_end,
+            )
+            if match_row is not None:
+                matched_old_rows.add(match_row)
                 for col_idx in range(compare_start, compare_end + 1):
                     val1 = _cell_text(ws1.cell(source_row, col_idx).value)
                     val2 = _cell_text(ws2.cell(match_row, col_idx).value)
@@ -405,8 +410,7 @@ def _compare_worksheets_to_workbook(
                 change_parts.append("该模块新增接口")
 
             if has_difference:
-                if combined_key and combined_key in old_index:
-                    match_row = old_index[combined_key]
+                if match_row is not None:
                     result.cell(result_row, diff_column).value = STATUS_MODIFIED
                     result.cell(result_row, diff_column).font = RED_FONT
                     if change_parts:
@@ -417,7 +421,6 @@ def _compare_worksheets_to_workbook(
                         ws2.cell(match_row, config.signal_interface_column).value
                     ):
                         non_rename_modified_new_rows.add(source_row)
-                        non_rename_modified_old_rows.add(match_row)
                 else:
                     result.cell(result_row, diff_column).value = STATUS_NEW_ONLY
                     result.cell(result_row, diff_column).font = GREEN_FONT
@@ -427,19 +430,20 @@ def _compare_worksheets_to_workbook(
             else:
                 result.cell(result_row, diff_column).value = STATUS_UNCHANGED
                 result.cell(result_row, diff_column).font = GREEN_FONT
-                if combined_key and combined_key in old_index:
+                if match_row is not None:
                     unchanged_new_rows.add(source_row)
-                    unchanged_old_rows.add(old_index[combined_key])
+                    unchanged_old_rows.add(match_row)
 
             result_row += 1
 
     result_row = _append_separator_row(result, result_row, change_record_column, config.sheet2_name)
 
     for module, old_rows in old_groups.items():
-        new_index = new_module_indexes.get(module, {})
         for source_row in old_rows:
+            if source_row in matched_old_rows:
+                continue
             combined_key = generate_combined_key(ws2, source_row, config.key_columns)
-            if combined_key and combined_key not in new_index:
+            if combined_key:
                 _copy_row_values(ws2, result, source_row, result_row, last_col)
                 result.cell(result_row, diff_column).value = STATUS_OLD_ONLY
                 result.cell(result_row, diff_column).font = RED_FONT
@@ -469,7 +473,8 @@ def _compare_worksheets_to_workbook(
         ws2,
         rename_config,
         excluded_new_rows=unchanged_new_rows | non_rename_modified_new_rows,
-        excluded_old_rows=unchanged_old_rows | non_rename_modified_old_rows,
+        excluded_old_rows=matched_old_rows,
+        skip_candidates=not (sheet1_only_count and sheet2_only_count),
     )
     output_workbook.save(output_path)
 
@@ -548,6 +553,7 @@ def _adapt_serial_layout(
             if 1 in rename_config.key_columns
             else rename_config.key_columns
         ),
+        source_column_offset=rename_config.source_column_offset + 1,
     )
     return effective_config, effective_rename_config, True
 
@@ -567,13 +573,45 @@ def _group_rows_by_module(
     return groups
 
 
-def _build_key_index_for_rows(ws: Worksheet, rows: list[int], key_columns: tuple[int, ...]) -> dict[str, int]:
-    index: dict[str, int] = {}
+def _build_key_index_for_rows(
+    ws: Worksheet,
+    rows: list[int],
+    key_columns: tuple[int, ...],
+) -> dict[str, list[int]]:
+    index: dict[str, list[int]] = defaultdict(list)
     for row_idx in rows:
         key = generate_combined_key(ws, row_idx, key_columns)
         if key:
-            index[key] = row_idx
+            index[key].append(row_idx)
     return index
+
+
+def _select_old_match(
+    ws1: Worksheet,
+    ws2: Worksheet,
+    source_row: int,
+    candidates: list[int],
+    matched_rows: set[int],
+    compare_start: int,
+    compare_end: int,
+) -> int | None:
+    best_row: int | None = None
+    best_equal_cells = -1
+    for candidate in candidates:
+        if candidate in matched_rows:
+            continue
+        equal_cells = sum(
+            1
+            for column in range(compare_start, compare_end + 1)
+            if _cell_text(ws1.cell(source_row, column).value)
+            == _cell_text(ws2.cell(candidate, column).value)
+        )
+        if equal_cells > best_equal_cells:
+            best_row = candidate
+            best_equal_cells = equal_cells
+            if equal_cells == compare_end - compare_start + 1:
+                break
+    return best_row
 
 
 def _duplicate_key_stats(

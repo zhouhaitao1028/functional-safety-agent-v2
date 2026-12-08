@@ -22,6 +22,7 @@ class CompareConfig:
 @dataclass(frozen=True)
 class RenameConfig:
     key_columns: tuple[int, ...] = (1, 2, 3, 5, 6, 7, 9)
+    source_column_offset: int = 0
     key_threshold: float = 1.00
     signal_threshold: float = 0.40
     max_candidates_per_row: int = 10
