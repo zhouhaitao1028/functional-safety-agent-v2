@@ -104,6 +104,14 @@ class BackendClient:
         value = response.json().get("working", {}).get("software_interface") or {}
         return value.get("value") or {}
 
+    def chat(self, message: str) -> str:
+        """非任务类消息走后端模型对话兜底。"""
+        response = self.session.post(
+            f"{BASE_URL}/api/chat", json={"message": message}, timeout=120
+        )
+        response.raise_for_status()
+        return response.json()["reply"]
+
     def last_message_id(self, project_id: str) -> str:
         response = self.session.get(
             f"{BASE_URL}/api/projects/{project_id}/messages", params={"limit": 1}
@@ -322,7 +330,11 @@ class FeishuBot:
             # 让引擎自己的意图解析去提取路径。
             self._run_generation(chat_id, message_id, project_id, text, input_path="")
             return
-        self.reply_text(message_id, HELP_TEXT)
+        # 其余消息走模型对话兜底；模型不可用时退回帮助文本
+        try:
+            self.reply_text(message_id, self.backend.chat(text))
+        except Exception:
+            self.reply_text(message_id, HELP_TEXT)
 
     def _handle_file(self, chat_id: str, message_id: str, content: dict) -> None:
         filename = Path(content.get("file_name", "upload.zip")).name

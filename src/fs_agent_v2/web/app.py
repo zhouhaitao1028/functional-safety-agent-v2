@@ -109,6 +109,11 @@ class QuickTaskRunRequest(BaseModel):
     model: Literal["deepseek-flash", "deepseek-v4-pro"] = "deepseek-flash"
 
 
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    model: Literal["deepseek-flash", "deepseek-v4-pro"] = "deepseek-flash"
+
+
 QUICK_TASKS = {
     "interface_generation": {
         "id": "interface_generation",
@@ -639,6 +644,31 @@ def create_app(
             "state": "active",
             "project": engine.projects.restore_project(project_id, "web-user"),
         }
+
+    @app.post("/api/chat")
+    async def chat(body: ChatRequest):
+        """轻量对话兜底：供飞书机器人回答非任务类消息。"""
+        client = _deepseek_client(engine, "manager_agent", body.model)
+        messages = [
+            {
+                "role": "system",
+                "content": (
+                    "你是「功能安全 Agent」的飞书助手，面向汽车电子功能安全工程师。"
+                    "你能做的事：用户直接发 zip/xlsx 接口包文件即可自动生成"
+                    "《软件组件接口收发总览表》并回传；发「对比接口总览表」并按提示"
+                    "提供旧表路径可做新旧对比；发「状态」可查任务进度。"
+                    "更复杂的任务（Manager 规划、HARA、追溯确认等）请引导用户使用"
+                    "网页控制台。请用中文简洁、专业地回答用户问题。"
+                ),
+            },
+            {"role": "user", "content": body.message},
+        ]
+        try:
+            reply = await run_in_threadpool(client.complete, messages, [])
+        except FunctionalSafetyError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        content = reply.get("content", "")
+        return {"reply": content if isinstance(content, str) else str(content)}
 
     @app.get("/api/projects/{project_id}/messages")
     async def project_messages(
