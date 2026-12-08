@@ -931,7 +931,8 @@ def create_app(
                 "你会什么",
                 "介绍一下你自己",
             }
-            if request_text.lower() in chitchat:
+            normalized = re.sub(r"[\s，。、！？!?.,～~]+", "", request_text.lower())
+            if normalized in chitchat:
                 client = _deepseek_client(
                     engine, definition["agent_id"], body.model
                 )
@@ -960,6 +961,27 @@ def create_app(
                     "state": "completed",
                     "quick_task": definition,
                     "message": "已答复。",
+                }
+            if len(request_text) < 20 and not re.search(
+                r"(?i)tsr|\bsr[-_ ]?\d|系统安全需求|需求描述|安全状态|asil",
+                request_text,
+            ):
+                message = (
+                    "这段内容看不出要改写的 TSR。请粘贴 TSR 原文"
+                    "（含 desc、安全状态、ASIL、PDU 等字段）"
+                    "或给出 TSR ID 批次及数据来源，我再按规范逐条改写；"
+                    "输入不足以支撑改写时不会凭空编造方案。"
+                )
+                append_flow_message(
+                    "assistant",
+                    message,
+                    {"channel": "ssr_rewrite", "state": "needs_input"},
+                )
+                return {
+                    "state": "needs_input",
+                    "quick_task": definition,
+                    "required_fields": ["request"],
+                    "message": message,
                 }
             progress_message = append_flow_message(
                 "assistant",
