@@ -1,0 +1,15 @@
+{
+  "workbook_token": "YwNksUCNmhOXlKt69NBcofJ8nih",
+  "workbook_main_token": "FSrKsW6QdhMCJ5tcaLpcwKLZn3g",
+  "pool_sheet_name": "标签池",
+  "target_sheet_name": "AIPilot",
+  "target_sheet_id": "Hzw16Q",
+  "target_last_row": 312,
+  "review_sheet_id": "KtB9gZ",
+  "sheets": {
+    "AIPilot":   { "id": "Hzw16Q", "last_row": 312 },
+    "ADAS":      { "id": "Fps2H9", "last_row": 53 },
+    "AIParking": { "id": "124846", "last_row": 186 },
+    "LPNP":      { "id": "ZnO0cK", "last_row": 37 }
+  }
+}

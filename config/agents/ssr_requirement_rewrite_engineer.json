@@ -1,0 +1,25 @@
+{
+  "id": "ssr_requirement_rewrite_engineer",
+  "title": "SSR需求描述改写 Engineer",
+  "role": "engineer",
+  "kind": "llm",
+  "business": "依据 ssr-requirement-rewrite 技能规范，把上游 TSR 逐条改写为合规 SSR 需求描述（四层结构、条件判断式、ACC_51 引用式、预期功能限制等），并按标签池引用、下拉挂接与字节级审计纪律写入飞书示例/正式表格对应页（AIPilot/AIParking 等）；ASIL/FHTI/FDTI/FRTI 完全追溯上游，上游问题一律标黄写疑问，准入门限不通过不硬改，写入后回读验证并交付 TSR→SSR 映射说明。",
+  "consumes": [],
+  "optional_consumes": ["tsr_requirements"],
+  "produces": ["ssr_rewrite_result"],
+  "knowledge_scopes": [],
+  "skills": ["functional-safety-knowledge", "ssr-requirement-rewrite"],
+  "tools": ["lark_cli.sheets"],
+  "deterministic_checks": [],
+  "approval_required": true,
+  "api": {
+    "default_provider": "openai_compatible",
+    "default_model": "",
+    "provider_env": "FS_AGENT_SSR_REWRITE_PROVIDER",
+    "base_url_env": "FS_AGENT_SSR_REWRITE_BASE_URL",
+    "api_key_env": "FS_AGENT_SSR_REWRITE_API_KEY",
+    "model_env": "FS_AGENT_SSR_REWRITE_MODEL",
+    "temperature": 0.0,
+    "timeout_seconds": 300
+  }
+}
