@@ -1,6 +1,14 @@
 {
+  "_note": "在线参数仅存档参考；2026-12-08 起离线模式不要运行 02/04/05/08/10。main_sheet_ids 需按主文档实际 sheet_id 填写，不能复用下方工作簿 id。",
+  "mode": "offline",
   "workbook_token": "YwNksUCNmhOXlKt69NBcofJ8nih",
   "workbook_main_token": "FSrKsW6QdhMCJ5tcaLpcwKLZn3g",
+  "main_sheet_ids": {
+    "AIPilot": "",
+    "ADAS": "",
+    "AIParking": "",
+    "LPNP": ""
+  },
   "pool_sheet_name": "标签池",
   "target_sheet_name": "AIPilot",
   "target_sheet_id": "Hzw16Q",
@@ -11,21 +19,5 @@
     "ADAS":      { "id": "Fps2H9", "last_row": 53 },
     "AIParking": { "id": "124846", "last_row": 186 },
     "LPNP":      { "id": "ZnO0cK", "last_row": 37 }
-  },
-  "upstream": {
-    "tsr_base_token": "PpSFbBfcQaUXIasm7PocJSJRnvd",
-    "tsr_base_name": "L2域控系统技术安全需求TSR_V1.0",
-    "tsr_base_url": "https://xfmkp6q7le.feishu.cn/base/PpSFbBfcQaUXIasm7PocJSJRnvd",
-    "tables": {
-      "Pilot":     "tblurmw5zMePNojf",
-      "AEB":       "tblzAWIDaNFegm1w",
-      "LDP_ELK":   "tblR1Bo85G9PODDk",
-      "AES":       "tblb8BOUn7dkdr12",
-      "Parking":   "tblHdp7uenQUJ3vh",
-      "SafeState": "tblifaWWdIVq2kzf",
-      "ErrorID":   "tblscr6pqB6bewuA"
-    },
-    "tsr_id_field": "TSR ID",
-    "tsr_desc_field": "TSR Description"
   }
 }

@@ -11,7 +11,9 @@ import shlex
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
+import time
 from datetime import datetime
 from typing import Literal
 import uuid
@@ -363,6 +365,7 @@ def _deepseek_client(
 # ---------------------------------------------------------------------------
 
 _SSR_SKILL_DIRNAME = "ssr-requirement-rewrite"
+_SSR_OFFLINE_IO_DIRNAME = "offline_io"
 _SSR_LARK_MODULES = ("base", "sheets", "drive")
 _SSR_LARK_WRITE_MARKERS = (
     "+cells-set",
@@ -372,7 +375,7 @@ _SSR_LARK_WRITE_MARKERS = (
 )
 _SSR_TOOL_TIMEOUT_SECONDS = 180
 _SSR_TOOL_OUTPUT_LIMIT = 4000
-_SSR_MAX_TOOL_ROUNDS = 24
+_SSR_MAX_TOOL_ROUNDS = 32
 
 _SSR_TOOL_DEFINITIONS = [
     {
@@ -412,7 +415,7 @@ _SSR_TOOL_DEFINITIONS = [
                         "description": "技能包内相对路径，如 references/ssr_rewrite_rules.md",
                     },
                     "offset": {"type": "integer", "description": "起始行号（从1开始，默认1）"},
-                    "limit": {"type": "integer", "description": "读取行数（默认400，最大800）"},
+                    "limit": {"type": "integer", "description": "读取行数（默认800，最大2000）"},
                 },
                 "required": ["path"],
             },
@@ -439,7 +442,7 @@ _SSR_TOOL_DEFINITIONS = [
             "name": "run_skill_script",
             "description": (
                 "在技能包 scripts/ 目录内以当前 Python 解释器运行指定脚本"
-                "（脚本自身会调用 lark-cli 操作飞书表格）。"
+                "（scripts 为在线表格历史存档工具，离线模式一般不用）。"
             ),
             "parameters": {
                 "type": "object",
@@ -448,7 +451,39 @@ _SSR_TOOL_DEFINITIONS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_python",
+            "description": (
+                "执行一段 Python 代码（离线模式核心工具），工作目录为技能包 "
+                "offline_io/（含 TSR 上游、ConfigCheck-1111 输出物、接口收发总览表"
+                "等离线 xlsx）。可用 openpyxl/pandas 查上游 TSR 字段、查信号映射、"
+                "读写输出物表格、回读校验。print 输出会作为结果返回。"
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"code": {"type": "string", "description": "Python 源码"}},
+                "required": ["code"],
+            },
+        },
+    },
 ]
+
+
+def _ssr_complete_with_retry(client: object, messages: list, tools: list, attempts: int = 3):
+    """模型调用带网络瞬断重试（SSL EOF / 超时等），指数退避 5s/10s。"""
+    delay = 5.0
+    last_exc: Exception | None = None
+    for _ in range(attempts):
+        try:
+            return client.complete(messages, tools)
+        except Exception as exc:  # noqa: BLE001 - 网络类异常统一重试
+            last_exc = exc
+            print(f"[ssr-loop] model call failed, retry in {delay:.0f}s: {exc}", flush=True)
+            time.sleep(delay)
+            delay *= 2
+    raise last_exc  # type: ignore[misc]
 
 
 def _ssr_skill_dir(project_dir: Path) -> Path:
@@ -513,7 +548,7 @@ def _execute_ssr_tool(skill_dir: Path, name: str, arguments: dict) -> str:
             raise ValueError(f"文件不存在：{rel}")
         lines = target.read_text(encoding="utf-8", errors="replace").splitlines()
         offset = max(int(arguments.get("offset") or 1), 1)
-        limit = min(max(int(arguments.get("limit") or 400), 1), 800)
+        limit = min(max(int(arguments.get("limit") or 800), 1), 2000)
         chunk = lines[offset - 1 : offset - 1 + limit]
         header = f"[{rel}] 共 {len(lines)} 行，当前第 {offset}-{offset - 1 + len(chunk)} 行"
         return _truncate_tool_output(header + "\n" + "\n".join(chunk), 12000)
@@ -529,6 +564,21 @@ def _execute_ssr_tool(skill_dir: Path, name: str, arguments: dict) -> str:
         if scripts_dir not in target.parents or not target.is_file():
             raise ValueError(f"脚本不存在或越界：{script}")
         return _run_ssr_command([sys.executable, str(target)], scripts_dir)
+    if name == "run_python":
+        code = str(arguments.get("code", "")).strip()
+        if not code:
+            raise ValueError("code 不能为空")
+        workdir = skill_dir / _SSR_OFFLINE_IO_DIRNAME
+        workdir.mkdir(parents=True, exist_ok=True)
+        handle = tempfile.NamedTemporaryFile(
+            "w", suffix=".py", encoding="utf-8", delete=False
+        )
+        try:
+            handle.write(code)
+            handle.close()
+            return _run_ssr_command([sys.executable, handle.name], workdir)
+        finally:
+            Path(handle.name).unlink(missing_ok=True)
     raise ValueError(f"未知工具：{name}")
 
 
@@ -1157,7 +1207,7 @@ def create_app(
             if not request_text or request_text == "生成软件接口总览表":
                 message = (
                     "请提供要改写的内容：直接给一批 TSR ID"
-                    "（我会按规范查飞书多维表《L2域控系统技术安全需求TSR_V1.0》"
+                    "（我会从离线《L2域控系统技术安全需求TSR_V1.0.xlsx》"
                     "提取原文），或直接粘贴 TSR 原文"
                     "（desc、安全状态、ASIL、PDU 等字段）。"
                 )
@@ -1240,8 +1290,9 @@ def create_app(
             progress_message = append_flow_message(
                 "assistant",
                 (
-                    "已收到 SSR 改写请求，正在按 ssr-requirement-rewrite 规范执行："
-                    "读规范 → 查上游 TSR → 改写 → 写入飞书表格 → 回读校验 → 表格汇报…"
+                    "已收到 SSR 改写请求，正在按 ssr-requirement-rewrite 规范"
+                    "离线执行：读规范 → 查上游 TSR → 改写 → 写离线表格 → "
+                    "回读校验 → 表格汇报…"
                 ),
                 {"channel": "ssr_rewrite", "state": "executing"},
             )
@@ -1291,31 +1342,39 @@ def create_app(
                         "role": "system",
                         "content": (
                             "你是 ssr_requirement_rewrite_engineer"
-                            "（SSR需求描述改写 Engineer），本环境可直接操作飞书表格。"
+                            "（SSR需求描述改写 Engineer），在离线模式下工作"
+                            "（2026-12-09 起禁止使用任何在线表格，含在线示例文档等）。"
                             "严格按以下技能规范执行完整闭环"
-                            "（读规范→定位上游TSR→改写→写入飞书表格→回读校验→表格汇报）：\n"
+                            "（读规范→查上游TSR→改写→写离线表格→回读校验→表格汇报）：\n"
                             "1) 先用 read_skill_file 分片完整阅读 "
-                            "references/ssr_rewrite_rules.md 与 scripts/00_存档说明.md，再动手；\n"
-                            "2) 上游定位：输入给了 TSR ID 时用 run_lark_cli base +record-list "
-                            "查《L2域控系统技术安全需求TSR_V1.0》（token/表id见 "
-                            "scripts/config.json 的 upstream 段，先读它核对），取 "
-                            "TSR Description、状态、ASIL/FDTI/FHTI/FRTI、Safe State、"
-                            "功能打勾列、PDU、变更记录；输入直接给了 TSR 原文则以其为唯一依据；\n"
-                            "3) 按 TSR ID 前缀与功能打勾列确定落位页/系列与编号，"
-                            "查目标页 A 列避免撞号，新内容与已有内容隔空一行；\n"
-                            "4) 按规范组装 J 列四层结构需求描述（或条件判断式/预期功能限制句式）"
-                            "与 K 列安全状态，G/H/P/Q/R/W-Z 按标签池与页内先例取值，"
-                            "缺据标黄写疑问，准入不过不硬改；\n"
-                            "5) 写入：run_lark_cli sheets +cells-set 写示例表格，插行用 "
-                            "+dim-insert，写后必须 +csv-get 回读验证；标签池列按附录F〇挂下拉"
-                            "并做字节级审计；也可 run_skill_script 跑 scripts/ 脚本，"
-                            "但跑前必须 write_skill_config 按本轮核对 config.json"
-                            "（不改脚本代码）；\n"
+                            "references/ssr_rewrite_rules.md（动手前必读）与 "
+                            "scripts/00_脚本说明.md；\n"
+                            "2) 上游定位与信号查询全部离线：用 run_python（openpyxl/"
+                            "pandas，工作目录=技能包 offline_io/）从《L2域控系统技术安全"
+                            "需求TSR_V1.0.xlsx》按 TSR ID 提取 desc、safe_state、PDU、"
+                            "功能打勾列、ASIL、FDTI/FHTI/FRTI、变更记录（变更后值为准）；"
+                            "信号→PDU 归属查《软件组件接口收发总览表_PIE210_PIE400.xlsx》"
+                            "信号Mapping 列；FSR 对照用《1.0_3.0架构平台_L2功能安全_FSR汇总"
+                            "V1.9R2.1-20261102.xlsx》；\n"
+                            "3) 准入门限（TSR 17 项 + SSR 撰写 6 项）不过不硬改，退回或标黄"
+                            "写疑问；\n"
+                            "4) 落位：按 TSR ID 前缀与打勾列定页/系列/编号（查输出物 A 列"
+                            "避撞号）；I=章节-新、J=标题-新 按附录F 信号映射与故障语义归类"
+                            "（G/H 为遗留置灰列不写）；组装 L 列四层结构/条件判断式/ACC_51 "
+                            "引用式判据、M 列安全状态（附录E）；Y~AB 四列完全追溯上游原文；\n"
+                            "5) 写入：用 run_python(openpyxl) 写离线输出物"
+                            "《L2平台化_IPD_MCU应用层SSR-ConfigCheck-1111.xlsx》——"
+                            "正式需求页（27 列口径，以实际表头为准）或工作簿末尾「临时改写」"
+                            "sheet（42 列，以实际表头为准、不套 27 列；用户发单条临时改写"
+                            "需求时用它，不查正式表存量、不单独建文件）；新行与已有内容"
+                            "隔空一行；写后必须用 run_python 回读验证（行列、值、空行）；\n"
                             "6) 交付：全部完成后停止调用工具，输出 Markdown 表格逐行汇报"
-                            "（每行：TSR ID→SSR ID、写入行号、需求描述摘要、安全状态、"
-                            "处理说明），并明示标黄待确认与存量冲突项。\n"
-                            "若 lark-cli 不可用或表格写入失败，如实说明失败环节后结束，"
-                            "绝不编造写入成功。\n\n"
+                            "（每行：TSR ID→SSR ID、写入位置(页/sheet+行号)、需求描述摘要、"
+                            "安全状态、处理说明），并明示标黄待确认与存量冲突项；"
+                            "需上传云盘时可调 run_lark_cli drive +upload 原地覆盖"
+                            "（唯一允许的在线操作）。\n"
+                            "scripts/ 目录脚本与 config.json 为在线表格历史存档，离线模式"
+                            "不运行；绝不编造写入成功，失败环节如实说明。\n\n"
                             f"{skill_block}"
                         ),
                     },
@@ -1336,8 +1395,21 @@ def create_app(
                 final_content = ""
                 lark_write_count = 0
                 empty_nudges = 0
+                tool_trace: list[str] = []
                 for _round in range(_SSR_MAX_TOOL_ROUNDS):
-                    message = client.complete(messages, _SSR_TOOL_DEFINITIONS)
+                    remaining = _SSR_MAX_TOOL_ROUNDS - _round
+                    if remaining <= 6:
+                        messages.append(
+                            {
+                                "role": "user",
+                                "content": (
+                                    f"工具预算仅剩 {remaining} 轮：请立即收敛，"
+                                    "基于已有信息完成必要的写入与回读，"
+                                    "然后停止调用工具、输出最终表格汇报。"
+                                ),
+                            }
+                        )
+                    message = _ssr_complete_with_retry(client, messages, _SSR_TOOL_DEFINITIONS)
                     tool_calls = message.get("tool_calls") or []
                     if not tool_calls:
                         final_content = str(message.get("content") or "")
@@ -1376,6 +1448,14 @@ def create_app(
                             )
                             if not isinstance(tool_args, dict):
                                 raise ValueError("工具参数必须是对象")
+                            arg_hint = str(
+                                tool_args.get("args")
+                                or tool_args.get("path")
+                                or tool_args.get("script")
+                                or tool_args.get("code")
+                                or ""
+                            ).replace("\n", " ")[:120]
+                            tool_trace.append(f"r{_round + 1} {tool_name}({arg_hint})")
                             result = _execute_ssr_tool(skill_dir, tool_name, tool_args)
                             if tool_name == "run_lark_cli" and any(
                                 marker in str(tool_args.get("args", ""))
@@ -1384,6 +1464,7 @@ def create_app(
                                 lark_write_count += 1
                         except Exception as exc:  # noqa: BLE001 - 工具错误回传模型自愈
                             result = f"工具调用失败：{exc}"
+                            tool_trace.append(f"r{_round + 1} {tool_name or '?'} ERROR {str(exc)[:160]}")
                         messages.append(
                             {
                                 "role": "tool",
@@ -1392,10 +1473,15 @@ def create_app(
                             }
                         )
                 content = final_content
+                print(
+                    "[ssr-loop] rounds=" + str(_round + 1) + " trace: " + " | ".join(tool_trace),
+                    flush=True,
+                )
                 if not content.strip():
                     raise ValueError(
                         f"工具循环 {_SSR_MAX_TOOL_ROUNDS} 轮内未产出最终汇报"
                         "（模型持续调用工具或输出为空），请重试或换用 deepseek-v4-pro。"
+                        f"工具轨迹：{'；'.join(tool_trace[-15:])}"
                     )
                 if lark_write_count:
                     content = f"（本轮已执行 {lark_write_count} 次飞书表格写入操作）\n\n{content}"

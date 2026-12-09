@@ -1,27 +1,65 @@
 ---
 name: ssr-requirement-rewrite
 label: SSR需求描述改写
-description: 把上游 TSR（技术安全需求）逐条改写为合规的 SSR（软件安全需求）需求描述并写入示例/正式表格。适用于：用户给一批 TSR ID 要求改写成 SSR、要求按最新规则更新某条 TSR 的 SSR 描述、要求同步到示例文档/正式表、询问 SSR 需求描述格式/激活条件/判据/安全状态写法。核心输出是四层结构需求描述（当〈激活条件〉时，若探测到〈现象〉，则应进入安全状态：判断条件/判据），并落位到 AIPilot / AIParking 等页的表格行（B=YYMMDD-作者首字母新增、C=InReview、D 留空、E=TSR ID、F=需求分类、G/H=章节名称/接口属性必须写（最终版无章节-新/标题-新列）、J=需求描述、K=安全状态、P/Q/R+S~Z 补全）。触发词：TSR、SSR、需求描述改写、改写、AIPilot、AIParking、安全状态、条件判断式。
+description: 把上游 TSR（技术安全需求）逐条改写为合规的 SSR（软件安全需求）需求描述并写入示例/正式表格。适用于：用户给一批 TSR ID 要求改写成 SSR、要求按最新规则更新某条 TSR 的 SSR 描述、要求同步到示例文档/正式表、询问 SSR 需求描述格式/激活条件/判据/安全状态写法。核心输出是四层结构需求描述（当〈激活条件〉时，若探测到〈现象〉，则应进入安全状态：判断条件/判据），并落位到 AIPilot / AIParking 等页的表格行（B=YYMMDD-作者首字母新增、C=InReview、D 留空、E=TSR ID、F=需求分类、I/J=章节-新/标题-新（标签池下拉）、K=严重度、L=需求描述、M=安全状态、R/S/T+U~AC 补全；G/H 为遗留列只读不写）。触发词：TSR、SSR、需求描述改写、改写、AIPilot、AIParking、安全状态、条件判断式。
 ---
 
 # SSR 需求描述改写
 
-把上游「TSR」逐条改写为合规「SSR」需求描述并写入表格。**全程不看 SSR 正式表的需求描述列内容**（只可读示例文档 A:E 列定位行号、正式表 A 列避免撞号），改写依据只来自上游 TSR 原文与本文档规则。
+把上游「TSR」逐条改写为合规「SSR」需求描述并写入表格。
+
+**全程不看 SSR 正式表的需求描述列内容**（只可读示例文档 A:E 列定位行号、正式表 A 列避免撞号），改写依据只来自上游 TSR 原文与本文档规则。
+
+## 流程总览
+
+对齐「功能安全SSR开发撰写Skill」撰写主流程（详见 `references/ssr_rewrite_rules.md` 附录G 五）：
+
+1. **输入**：上游 TSR / FSR / 软件组件接口收发总览表（离线件）→ 提取 TSR 原文字段；
+2. **准入门限检查**：TSR 17 项 + SSR 撰写准入 6 项，不过不硬改（见 §2）；
+3. **定位与落位**：按 TSR ID 前缀与功能打勾列定页 / 系列 / 编号，I/J 自动匹配（见 §3）；
+4. **组装 L 列**：四层结构 + 条件判断式 + 判据（见 §4）；
+5. **确定 M 列安全状态**（见 §5）；
+6. **写入落位**：离线 ConfigCheck-1111.xlsx（正式需求页或「临时改写」sheet），I/J/R~AC 必写（G/H 为遗留列不写），标签池下拉 + 回读校验（见 §6）；
+7. **自评**：SSR 自评规则 4 条（见 §7）；
+8. **交付**：表格形式汇报（见 §8）。
 
 ## 动手前必读
 
-**完整读一遍 `references/ssr_rewrite_rules.md`**（合并版规范，2026-11-20 最新）——含红线、激活条件映射、判据模板、句式、存量冲突、四页写法档案、列规范、**条件判断式格式**、**通讯判据 ACC_51 引用式（2026-11-20 校正）**、**安全状态格式与校验规则（附录E）**、**准入门槛与自评规则（附录G，2026-11-16 rev2274 新增：TSR 准入门槛 17 项、SSR 撰写准入 6 项、自评规则 4 条、跨表写入纪律、标签池 15 列总表、章节标题刷写映射链）**、**格式校正专项流程（附录D 六，2026-11-20）**、**信号查询方法论（附录F 八，2026-11-30 实战沉淀）**。本文件只给流程骨架与关键规则速查。
+**完整读一遍 `references/ssr_rewrite_rules.md`**（合并版规范，最新版）——含
 
-## 工作流
+- 红线、激活条件映射、判据模板、句式、存量冲突、四页写法档案、列规范
+- **条件判断式格式**
+- **通讯判据 ACC_51 引用式（2026-11-20 校正）**
+- **安全状态格式与校验规则（附录E）**
+- **准入门槛与自评规则（附录G，2026-11-16 rev2274 新增：TSR 准入门槛 17 项、SSR 撰写准入 6 项、自评规则 4 条、跨表写入纪律、标签池 15 列总表、章节标题刷写映射链）**
+- **格式校正专项流程（附录D 六，2026-11-20）**
+- **信号查询方法论（附录F 八，2026-11-30 实战沉淀）**
 
-### 1. 定位上游 TSR 原文
+本文件只给流程骨架与关键规则速查。
 
-- 从本地数据文件（`pilot_new_batch_full.json` / `parking_all.ndjson` 等）按 TSR ID 提取：desc（原文描述）、safe_state（安全状态记录ID）、PDU（3.0/L3架构）、功能打勾列（All Feature/Pilot/HNP/UNP/ACC）、ASIL、FDTI/FHTI/FRTI、变更记录（change_log）。
-- **ASIL / FHTI / FDTI / FRTI 四列完全追溯上游**（2026-11-11 需求方定稿）：不参考标签池、不自定值、不改写，TSR 原文写了什么就照抄什么；TSR 缺失/为空/矛盾时单元格标黄并在格内写疑问（缺哪个字段、为何追溯不到），不编造填充；FHTI/FDTI 是安全时间间隔指标，不得当通讯超时值。
-- **没有本地数据时——上游 TSR 输入文档（2026-12-08 需求方指定权威源）**：飞书多维表格《L2域控系统技术安全需求TSR_V1.0》（base_token=`PpSFbBfcQaUXIasm7PocJSJRnvd`，https://xfmkp6q7le.feishu.cn/base/PpSFbBfcQaUXIasm7PocJSJRnvd），按 TSR ID 前缀选表：`TSR_AIPilot_*`→ASW_Pilot_TSR（tblurmw5zMePNojf）、`TSR_AIParking_*`→ASW_Parking_TSR（tblHdp7uenQUJ3vh）、`TSR_AEB_*`/LDP&ELK/AES→对应表（tblzAWIDaNFegm1w / tblR1Bo85G9PODDk / tblb8BOUn7dkdr12）；安全状态对照 Pilot_SafeState（tblifaWWdIVq2kzf）、判据补全可查 L2 ErrorID信号需求列表（tblscr6pqB6bewuA）。读取：`lark-cli base +record-list --base-token PpSFbBfcQaUXIasm7PocJSJRnvd --table-id <tbl> --filter-json '{"logic":"and","conditions":[["TSR ID","contains","<TSR_ID>"]]}' --field-id "TSR ID" --field-id "TSR Description" --field-id "状态" --format ndjson --as user`。关键列：**TSR ID（编号）、TSR Description（需求原文，J 列唯一改写依据）**、状态、ASIL/FDTI/FHTI/FRTI、Safe State（link）、功能打勾列（All Feature/Pilot/HNP/UNP/ACC）、L3架构PDU/3.0架构PDU、TSR变更记录、reference information、备注、FSR backup、Related_FSR。
+## 1. 输入输出与离线约定
+
+- **全用离线版本（2026-12-08 需求方约定「目前我们只用离线版本」；2026-12-09 强化「禁止使用在线表格」）**：输入物（新国标TSR / 新国标FSR / 软件组件接口收发总览表_PIE210_PIE400）与输出物（电子表格版 ConfigCheck-1111 / 多维表格版 SSR）的离线 xlsx 保存在持久目录 `~/.aily/workspace/offline_io/`（沙箱重建不丢），改写引用直接取离线文件，**禁止使用任何在线表格**（含在线示例文档 ThN8sKgd6hf0MFtaGcQcAogKnLd 等，2026-12-09 需求方原话「现在禁止使用在线表格 我已经把所有离线表格都给你了不是？」）；完整清单与 file_token 见 `references/ssr_rewrite_rules.md`「资源坐标」节。CAN矩阵 / SOA服务矩阵 上游标注待更新。**包内随附 `offline_io/` 目录（5 个 xlsx）**：持久目录不可用时，直接使用包内副本。
+- 从本地数据文件（`pilot_new_batch_full.json` / `parking_all.ndjson` 等）按 TSR ID 提取：
+  - desc（原文描述）、safe_state（安全状态记录ID）、PDU（3.0/L3架构）
+  - 功能打勾列（All Feature/Pilot/HNP/UNP/ACC）、ASIL、FDTI/FHTI/FRTI、变更记录（change_log）
+- **ASIL / FHTI / FDTI / FRTI 四列完全追溯上游**（2026-11-11 需求方定稿）：
+  - 不参考标签池、不自定值、不改写，TSR 原文写了什么就照抄什么
+  - TSR 缺失/为空/矛盾时单元格标黄并在格内写疑问（缺哪个字段、为何追溯不到），不编造填充
+  - FHTI/FDTI 是安全时间间隔指标，不得当通讯超时值
 - 变更记录（change_log/TSR变更记录列）里常有「从SafeStateX变更为SafeStateY」「timeout从X改为Y」等关键信息，**必须读取**——安全状态和判据数值以**最新变更后**为准。
 
-### 2. 确定落位
+## 2. 准入门限（动手前核对，不过不硬改）
+
+动手前先按 `references/ssr_rewrite_rules.md` 附录G 一/二核对：
+
+- **TSR 准入门槛（17 项）**：TSR 与 FSR 一致性（需求状态 / 功能使能范围 / 安全状态 / ASIL / FHTI-FDTI-FRTI 且 FDTI+FRTI≤FHTI、诊断类须有 FTTI）、追溯完整性、监控信号释义明确、通讯判据三值齐全（RC/CRC/Timeout；Debounce 行车统一 500ms、RC/CRC 10 帧）、预期功能 vs 故障诊断（预期功能不带时间属性、不分配安全状态）、QM 口径（一般不进安全状态，进须理由）、阈值与 FSR 逐字一致、有效性监控完备、对手件覆盖完整、变更记录一致、需求拆分与安全状态唯一性、车型差异化信号、SS 编号匹配（如 052 由 SS13 改 SS20）
+- **SSR 撰写准入 6 项**：ID 唯一、枚举在池内（字节级）、标签可映射、安全状态可溯源（附CP页权威源）、拆分完备（一行一故障类型，_1 后缀）、占位写「待更新」不写「未提及」
+- 不过则退回或标黄写疑问，**不硬改**
+
+## 3. 确定落位
+
+### 3.1 页与系列
 
 - 按 TSR ID 前缀与功能打勾列确定落到哪个页、哪个系列：
   - AIPilot 页：ACC 系列 / Pilot 系列（按打勾：All Feature 全勾→「当任一高速CP功能激活时」；Pilot 打勾→「当Pilot及以上功能激活时」；HNP+UNP→「当HNP或UNP功能激活时」）
@@ -29,58 +67,117 @@ description: 把上游 TSR（技术安全需求）逐条改写为合规的 SSR�
 - **编号分配**：查正式表 A 列已占用编号（避免撞号），示例文档已用编号顺延。AIParking 各系列/ AIPilot 各系列分别计数。
 - **行位置**：示例文档里新内容与已有内容**隔空一行**（先看已有数据最后一行，空一行再写）。
 
-**G/H 自动匹配（2026-11-30 新增；H 细粒度 2026-12-04 起）**：写 G（章节名称）/ H（接口属性）前，先按「上游 TSR 中的信号名」查 `references/ssr_rewrite_rules.md` 附录F 七「信号→G/H 自动匹配映射表」——命中信号关键词即得 G/H 候选，再按故障类型（有效性/通讯/关联联件/值监控）定 H（**2026-12-04 起 H 按细粒度：接口+故障类型，如 EPS高速反馈接口通讯异常、仪表状态接口异常；新行按细粒度写，存量行粗分类值不动**）；页内既有同故障先例优先沿用，未命中从附录F 二/三标签池归类并在交付说明标注「新增映射」。**G 列选择依据＝需求描述（J 列）故障语义，标签池仅命名分类清单**（2026-12-07 需求方确认）：描述为故障/异常/通讯 → 归「XX系统故障」、系统激活/ODD → 归「SafetyODD XX系统」、预期功能限制/监控 → 归对应类；标签池只管给语义起名分类、不是决策依据，配对表（ConfigCheck BTishc）仅交叉验证归类正确性、不作选择依据。
+### 3.2 I/J 自动匹配（2026-11-30 新增；J 细粒度 2026-12-04 起）
 
-### 3. 组装 J 列需求描述
+- 写 I（章节-新）/ J（标题-新）前，先按「上游 TSR 中的信号名」查 `references/ssr_rewrite_rules.md` 附录F 七「信号→I/J 自动匹配映射表」
+- 命中信号关键词即得 I/J 候选，再按故障类型（有效性/通讯/关联联件/值监控）定 J（**2026-12-04 起 J 按细粒度：接口+故障类型，如 EPS高速反馈接口通讯异常、仪表状态接口异常；新行按细粒度写，存量行粗分类值不动**）
+- 页内既有同故障先例优先沿用，未命中从附录F 二/三标签池归类并在交付说明标注「新增映射」
+- **I 列选择依据＝需求描述（L 列）故障语义，标签池仅命名分类清单**（2026-12-07 需求方确认）：描述为故障/异常/通讯 → 归「XX系统故障」、系统激活/ODD → 归「SafetyODD XX系统」、预期功能限制/监控 → 归对应类；标签池只管给语义起名分类、不是决策依据，配对表（ConfigCheck BTishc）仅交叉验证归类正确性、不作选择依据。
+- **G/H 为遗留列**（2026-12-09 按云文档 rev2353 校正）：G 章节名称、H 接口属性整列置灰、不再新增，仅历史数据保留；新行只写 I/J，不写 G/H。
+
+## 4. 组装 L 列需求描述
 
 按 `references/ssr_rewrite_rules.md` 的四层结构与条件判断式格式组装。关键规则速查：
 
 - **四层结构**：`当〈激活条件〉时，若探测到〈故障现象〉，则应该进入安全状态：` + 判据块
 - **条件判断式格式**（上游以「如果〈信号〉指示以下情况…」描述信号取值组合时）：
+
   ```
   当〈激活条件〉时，若探测到〈现象（自然语言，不含信号名）〉，则应进入安全状态：
   判断"〈现象原文〉"的条件：
   以下情况：
   〈信号名〉 == 〈枚举值〉 &&
   ```
+
   现象句**不含信号名**；信号表达式 `信号名 == 枚举值` 逐行、行末 `&&`；枚举值用上游原文（如 `1_Normal`、`1_BrakePedalApplied`、`TCSA_1_True`、`TCSOpngSts_2_Fault`）。
 - **信号语义翻译**（2026-11-09 需求方定稿）：TSR 直接用信号名代替描述时，现象句必须翻译成中文语义——普通描述场景用「**中文语义（信号名）**」（如 `TrShftLvrPos`→「挡位未指示前进（TrShftLvrPos）」），条件判断式场景用纯中文；**绝不裸堆信号名**。
 - **通讯/有效性/取值判据**：
-  - **AIPilot 页 PDU 通讯异常类：ACC_51 引用式收尾（2026-11-20 需求方校正，默认格式）**——`1）RC、CRC、Timeout故障阈值判断参考SSR_Aurix_APP_ACC_51`，**不写死帧数**；ACC_51 定义：RC/CRC=5帧、Timeout=10帧（≥500ms 则 5帧）。正式表先例 11 行（ACC_02/03/06/08/09/10/11/14/16/18/20_1）；例外：Pilot_12_1 保留英文三行、ACC_91/92/93 带接口描述
+  - **AIPilot 页 PDU 通讯异常类：ACC_51 引用式收尾（2026-11-20 需求方校正，默认格式）**——`1）RC、CRC、Timeout故障阈值判断参考SSR_Aurix_APP_ACC_51`，**不写死帧数**；ACC_51 原文仅定义 Timeout：10帧（≥500ms 则 5帧），**未定义 RC/CRC 阈值**（引用句中的 RC/CRC 部分需另标出处，未标出处按待确认处理）。正式表先例 11 行（ACC_02/03/06/08/09/10/11/14/16/18/20_1）；例外：Pilot_12_1 保留英文三行、ACC_91/92/93 带接口描述
   - 三行英文新模板（`Rolling counter: N signal cycles` / `Checksum: N signal cycles` / `Time-out:XXms` 每项一行）**仅 Pilot_12_1 存量沿用**，新产物 AIPilot 页不用
   - 存量 RC/CRC 英文句（`Checksum error for N message cycles; RC error for N message cycles; Timeout for XXms.`）：**存量行保留原样不重写**，新产物不用
   - 超时值以上游原文为准，**不得拿 FHTI/FDTI 当通讯超时**；上游未给时长写「待人工确认」标黄
   - **Debounce 默认值（2026-11-16 rev2274）**：行车通讯校验 Timeout debounce 统一 500ms、RC/CRC 阈值统一 10 帧（新国标 S61D+EREV）；FSR/TSR 已给明确值仍以逐字一致优先（与 ACC_51 5/10 帧基准的关系：ACC_51 为通用阈值基准，Debounce 默认适用于未给明确值的新国标项目）
-- **准入门限（2026-11-16 rev2274）**：动手前先按 `附录G` 一/二核对——TSR 与 FSR 一致性（状态/打圈/安全状态/ASIL/FHTI-FDTI-FRTI 且 FDTI+FRTI≤FHTI、诊断类须有 FTTI）、追溯完整、信号释义明确、通讯判据三值齐全；预期功能类不得带时间属性/不分配安全状态；QM 一般不进安全状态；阈值与 FSR 逐字一致；同对手件通讯/有效性/值故障三类齐备；SS 编号与定义匹配（如 052 由 SS13 改 SS20）。**SSR 撰写准入 6 项**：ID 唯一、枚举在池内（字节级）、标签可映射、安全状态可溯源、一行一故障类型（_1 拆分）、占位写「待更新」不写「未提及」
-- **信号查询（2026-11-30 实战沉淀，改写先查信号不编造枚举）**：判据枚举/PDU 归属查三级来源——① **信号映射表**（PIE100_PPV2 IPD_SWC 全量矩阵，spreadsheet-token=`UQ8Fs5wCNhimJfth65PcuEPBn5d`、sheet `6973fb`，E 列=信号名、D 列=PDU 记录类型，`lark-cli sheets +cells-search` 按信号名检索）确认信号→PDU 归属；② **正式表存量 SSR 判据**逐字对照取枚举先例（如 DrvrSbltAtc≠1、TrShftLvrPosV==1_Invalid、ChACCAccReqResp_3_ControlNotAllowedForError、ICBVC_20ms_Group03_reserved1==0x0/0x3/0x4 折叠、0x2/0x5/0x6 故障）；③ **TSR 原文阈值 + L2 ErrorID 信号需求列表**（SOC 软件故障走 MD/MFF ErrorID 链路、心跳类 `counter不更新超过500ms`、片间 E2E 用 PpGetMwE2EResult）。能查到→写真实判据去黄；映射表查无+存量无先例+上游未给→保留标黄+格内写疑问；**绝不编造枚举名**。完整规则见 `references/ssr_rewrite_rules.md` 附录F 八。
+- **信号查询（2026-11-30 实战沉淀，改写先查信号不编造枚举）**：判据枚举/PDU 归属查三级来源——
+  - ① **信号映射表**（离线接口总览表 `offline_io/软件组件接口收发总览表_PIE210_PIE400.xlsx` 信号Mapping 列；openpyxl/pandas 按信号名检索）确认信号→PDU 归属
+  - ② **正式表存量 SSR 判据**逐字对照取枚举先例（如 DrvrSbltAtc≠1、TrShftLvrPosV==1_Invalid、ChACCAccReqResp_3_ControlNotAllowedForError、ICBVC_20ms_Group03_reserved1==0x0/0x3/0x4 折叠、0x2/0x5/0x6 故障）
+  - ③ **TSR 原文阈值 + L2 ErrorID 信号需求列表**（SOC 软件故障走 MD/MFF ErrorID 链路、心跳类 `counter不更新超过500ms`、片间 E2E 用 PpGetMwE2EResult）
+  - 能查到→写真实判据去黄；映射表查无+存量无先例+上游未给→保留标黄+格内写疑问；**绝不编造枚举名**。完整规则见 `references/ssr_rewrite_rules.md` 附录F 八。
 - **「或」条件**：独立条件拆多行（如 010→ACC_54 故障行 + ACC_54_1 激活行），对齐正式表存量拆分做法
-- **LPNP 1.0/2.0**：周期不同（1.0=10、2.0=5）必须分支分开写，K 列标注对应安全状态
+- **LPNP 1.0/2.0**：周期不同（1.0=10、2.0=5）必须分支分开写，M 列标注对应安全状态
 - **预期功能类**（上游为「应不响应」）：直接按上游原文转述，不套三段式
-- **预期功能限制类（2026-12-04 需求方定稿，不套故障四层结构）**：`当〈激活条件〉时，应对〈执行对象〉下发的〈量〉值进行限制：限制表参考横纵向限制表标定值 高速接口限制-〈接口〉`——阈值不展开、句尾「横纵向限制表标定值」超链接、不标黄；激活条件按圈选（All Feature→「当任一高速CP功能激活时」、Pilot/HNP/UNP→「当Pilot及以上功能激活时」）；正式表先例 ACC_21（动力扭矩→IMCU高速接口）/ACC_22（制动力→IBS高速接口）/Pilot_08（EPS前轮转角→EPS高速接口）；故障类限制（如 NP_16）仍走四层结构+句尾链接，两类都引用标定表不写死阈值
+- **预期功能限制类（2026-12-04 需求方定稿，不套故障四层结构）**：`当〈激活条件〉时，应对〈执行对象〉下发的〈量〉值进行限制：限制表参考横纵向限制表标定值 高速接口限制-〈接口〉`
+  - 阈值不展开、句尾「横纵向限制表标定值」超链接、不标黄；激活条件按圈选（All Feature→「当任一高速CP功能激活时」、Pilot/HNP/UNP→「当Pilot及以上功能激活时」）
+  - 正式表先例 ACC_21（动力扭矩→IMCU高速接口）/ACC_22（制动力→IBS高速接口）/Pilot_08（EPS前轮转角→EPS高速接口）
+  - 故障类限制（如 NP_16）仍走四层结构+句尾链接，两类都引用标定表不写死阈值
 
-### 4. 确定 K 列安全状态
+## 5. 确定 M 列安全状态
 
-- **新页（AIParking20261111 / AIPilot20261111）K 列格式以 ConfigCheck 副本为准**（读取基准，禁止写入）：AIPilot 页用胶囊值 `SS<n>-<动作描述>`（选项池 22 项）、AIParking 页用简短 SS 码+文言后缀（选项池 13 项），完整选项存档与校验流程见 `references/ssr_rewrite_rules.md` **附录E**；与示例文档旧值不一致时以 ConfigCheck 为准并在交付说明列出差异。
-- **行车安全状态-新国标标签池（25 项，2026-11-19 定稿，见 `references/ssr_rewrite_rules.md` 附录F 四）**：NA + SS1~SS21 + SS100/SS101/SS200；与 ConfigCheck-1111 标签池 G 列及「附CP安全状态-新国标项目」页 SafeState 集合逐字一致（SS20 权威文案含「+抑制变道」）；正式表行车安全状态-新国标标签池以附录F 四为准，示例文档新页 K 列胶囊池仍以 ConfigCheck 副本（附录E 22 项）为准。
+- **新页（AIParking20261111 / AIPilot20261111）M 列格式以 ConfigCheck 副本为准**（读取基准，禁止写入）：
+  - AIPilot 页用胶囊值 `SS<n>-<动作描述>`（选项池 22 项）
+  - AIParking 页用简短 SS 码+文言后缀（选项池 13 项）
+  - 完整选项存档与校验流程见 `references/ssr_rewrite_rules.md` **附录E**；与示例文档旧值不一致时以 ConfigCheck 为准并在交付说明列出差异。
+- **行车安全状态-新国标标签池（25 项，2026-11-19 定稿，见 `references/ssr_rewrite_rules.md` 附录F 四）**：
+  - NA + SS1~SS21 + SS100/SS101/SS200
+  - 与 ConfigCheck-1111 标签池 G 列及「附CP安全状态-新国标项目」页 SafeState 集合逐字一致（SS20 权威文案含「+抑制变道」）
+  - 正式表行车安全状态-新国标标签池以附录F 四为准，示例文档新页 M 列胶囊池仍以 ConfigCheck 副本（附录E 22 项）为准。
 - AIPilot 页存量正式表：**简短 SS 编号**（SS1~SS21），编号依据「附CP安全状态」页定义；如 SS1=断纵向RZCU、SS2=缓退1.5s断RZCU、SS4=断EPS、SS5=断纵向&横向、SS7=断RWS、SS10=降级ACC、SS14=限横向加速度、SS16=限纵向减速度。
 - AIParking 页：SS 码。
 - 上游 safe_state 记录 ID → 查对应 SS 编号（safestate_pilot.ndjson 等本地映射）；**以上游最新 TSR 的 SS 为准**，正式表存量若已演进（如 SS6 智己取消监控）以用户指示为准并提示差异。
 
-### 5. 写入示例文档
+## 6. 写入落位（离线表）
 
-- 工具：`lark-cli sheets +cells-set --spreadsheet-token <token> --writes @<payload>.json`
-- 示例表格：spreadsheet-token=ThN8sKgd6hf0MFtaGcQcAogKnLd；AIParking sheet_id=QSrLA9、AIPilot sheet_id=0349fc
-- 写入格式：每项 `{"sheet_id": ..., "range": "A21:Z40", "cells": [[...]]}`，range 矩形边界行列数严格一致
-- 列顺序：A=SSR ID、B=`YYMMDD-作者首字母: 变更内容`（如 `261111-zyl: 新增`，2026-11-11 统一新格式；历史 8/6 位混用不追溯）、C=InReview（上游已废弃写「废弃」）、D=''、E=TSR ID、F=需求分类（功能性）、**G=章节名称（必须写）、H=接口属性（必须写）**（2026-11-12 需求方定稿：最终版无「章节-新/标题-新」列；取值按故障语义从规范附录F 二/三标签池归类，页内既有同故障先例优先沿用，不新造值）、I=严重度（SHALL）、J=需求描述、K=安全状态
-- **架构执行主体与追溯列（必写，勿漏）**：P/Q/R=架构执行主体 PIE060/070/210（AIPilot 以规范附录F 五节定稿池为准：PIE060 NA/CI/Safe-VMSS/Safe-AEB/Adp-VMS/Adp-SM/Adp-DDM/Adp-ADAS/BSW/空、PIE070 NA/CI/Safe-DC/Safe-AEB/Safe-VMS/Safe-SM/Safe-DDM/Adp-ADAS/BSW/空、PIE210 NA/CI/FMB-DCL/FMB-EAM/FM-FCA/FM-ACM/MCF-SM/FM-DDM/MCF-ADAS/FM-HMIM/FM-VMP/BSW/空（2026-11-30 按 ConfigCheck-1111 标签池 J 列对齐：FM-FCA/FM-ACM 独立、含 BSW）；继承正式表同一 TSR 存量行归类值，不新造值）、S=3.0架构新国标（继承存量为主＋上游矩阵交叉校验＋矛盾标黄写疑问，三层口径见规范五·补）、T/U/V=3.0/L3/1.0架构PDU/RTE（以上游 TSR 为准，缺失/为空标黄写疑问）、W/X/Y/Z=ASIL/FHTI/FDTI/FRTI（完全追溯上游原文，见规范「五·补」）；AA~AF 功能画圈按该页存量行惯例（示例页存量行留空则不写）
-- 需要插行时用 `lark-cli sheets +dim-insert`（position 为插入位置，新行落在该位置前）
-- **标签池引用与下拉校验（2026-12-04 需求方确认）**：凡有相关标签池的列（C 需求状态/F 需求分类/I 严重度/G 章节名称/H 接口属性/K 安全状态/P/Q/R 架构执行主体等）取值**必须依据标签池现有标签**——页内先例优先 → 附录F 二/三/四/五归类 → 附录F 七信号映射命中 → 均无则标黄写疑问，**不新造标签**；带标签池的列**一律做成下拉框**（池引用下拉默认胶囊高亮）；写入后立即重挂下拉并做逐片段字节级审计 + dropdown-get 抽验（0 无效才可交付）。完整总则见 `references/ssr_rewrite_rules.md` 附录F 〇
-- **池引用与下拉校验·操作五步法（2026-12-04 实操沉淀）**：① **建池列**——标签池 sheet 列尾追加（实案 G 章节名称→P2:P217 共 216 项、H 接口属性→**Q2:Q122 共 121 项＝细粒度 112 项[接口+故障类型，2026-12-04 起] + 存量粗分类 9 项[兼容存量，不增不删]**；**2026-12-07 起 G/H 改挂「章节名称-新」C 列 C2:C47 共 46 项 /「接口属性-新」D 列 D2:D128 共 127 项，P/Q 旧池废弃**），选项集=页内既有取值 ∪ 附录F 二/三标签池去重并集、**只取既有标签禁新造**；`+cells-set --range` + `--cells @file`（二维数组）写入，写后 csv-get 逐项比对 + 回读既有池列确认 0 破坏；② **挂池引用**——`+dropdown-set` **2026-12-07 起** G→`--source-range "'标签池'!C2:C47"`（单选 46 色）、H→`--source-range "'标签池'!D2:D128"`（多选 127 色；旧写法 P2:P217/Q2:Q122 废弃），单选不传 `--multiple`、多选传 `--multiple`，**默认胶囊高亮禁 `--highlight=false`**，重挂只改验证规则不改值；**C/F/I/P/Q/R 六列（2026-12-08 起）**——C 需求状态→`'标签池'!A2:A6`（单选 5 色）、F 需求分类→`'标签池'!B2:B3`（单选 2 色）、I 严重度→`'标签池'!E2:E4`（单选 3 色）、P PIE060→`'标签池'!H2:H10`（多选 9 色）、Q PIE070→`'标签池'!I2:I10`（多选 9 色）、R PIE210→`'标签池'!J2:J13`（多选 12 色），标签池 sheet 的 A/B/E/H/I/J 列与 ConfigCheck-1111 同布局无需新建池列，挂接范围=整列全部数据行、表行数变化时同步扩展（实案 2026-12-08 AIPilot20261207 页 dK0Vgl）；③ **单格抽验**——`+dropdown-get` 或 `+cells-get --include data_validation` 验 type=listFromRange + range 指向新池；④ **审计**——逐片段字节级 ∈ 池（禁 strip、'NA'≠'NA '）+ enable_highlight=true 且 highlight_colors 数=池项数 + 重挂前后值基线 0 差异；⑤ **交付前复核**——全量审计 TOTAL_INVALID=0 + `+changeset-get` 复核改动范围。**坑点**：listFromRange 回读 range 不带 sheet 前缀（写回须补 `'标签池'!`）、全区域 dropdown-get 易截断（216 色×28 格）须用单格、listFromRange items 可能为空（选项集以回源表 csv-get 为准）、写池列超物理行数自动 addRow 属正常、多选列写值须 multiple_values 数组禁逗号拼接、changeset-get 大载荷不支持 `--output-path` 须 stdout 重定向。完整命令形态见 `references/ssr_rewrite_rules.md` 附录F 〇·一
+### 6.1 工具与临时改写 sheet
+
+- 工具：**2026-12-08 起全用离线表，2026-12-09 起禁止使用在线表格**——改写读写以 `offline_io/` 离线输出物为准（见 references 资源坐标「输入输出物与离线版本约定」），用 openpyxl/pandas 直接操作离线 xlsx；在线命令（`lark-cli sheets +cells-set` 等）仅存档参考
+- **临时改写 sheet（2026-12-09 需求方指示「放到那个表格里 新建个sheet就好了」）**：用户发来临时改写需求（如「TSR_AIPilot_MCU_APP_012 改写这个」）时，改写结果写入**离线 ConfigCheck-1111.xlsx 工作簿末尾的「临时改写」sheet**（工作簿实际为 **42 列**，与正式需求页 27 列不同：I=严重度、J=需求描述、K=安全状态，P/Q/R=PIE060/070/210，S/T/U/V=3.0新国标/3.0/L3/1.0 PDU，W~AA=ASIL/FHTI/FDTI/FRTI/FCTI，AB~AH=功能打勾，AI~AP=文本镜像；**以实际表头为准、不套 27 列列位**；新行与已有内容隔空一行），不单独建文件；**不查正式表存量**（需求方「不查正式表 直接让智能体使用的时候也看不了正式表吧」）——内容完全基于 TSR 原文 + 规范规则产出，上游缺失字段（如 1.0 PDU）写「待更新」标黄、阈值缺失写「待人工确认」标黄 + 疑问；改完 `drive +upload --file-token` 原地覆盖上传云盘（链接不变）
+
+### 6.2 列顺序与必写列
+
+- 列顺序（27 列，2026-12-09 按云文档 rev2353 校正）：A=SSR ID、B=`YYMMDD-作者首字母: 变更内容`（如 `261111-zyl: 新增`，2026-11-11 统一新格式；历史 8/6 位混用不追溯）、C=需求状态（InReview；上游已废弃写「废弃」）、D=TSR ID映射-旧（不写）、E=TSR ID映射、F=需求分类（功能性）、**G=章节名称（遗留、置灰、不新增）**、**H=接口属性（遗留、置灰、不新增）**、**I=章节-新（标签池下拉）、J=标题-新（标签池下拉）**、K=严重度（SHALL）、L=需求描述、M=安全状态
+- **架构执行主体与追溯列（必写，勿漏）**：
+  - R/S/T=架构执行主体 PIE060/070/210（AIPilot 以规范附录F 五节定稿池为准：
+    - PIE060 NA/CI/Safe-VMSS/Safe-AEB/Adp-VMS/Adp-SM/Adp-DDM/Adp-ADAS/BSW/空
+    - PIE070 NA/CI/Safe-DC/Safe-AEB/Safe-VMS/Safe-SM/Safe-DDM/Adp-ADAS/BSW/空
+    - PIE210 NA/CI/FMB-DCL/FMB-EAM/FM-FCA/FM-ACM/MCF-SM/FM-DDM/MCF-ADAS/FM-HMIM/FM-VMP/BSW/空（2026-11-30 按 ConfigCheck-1111 标签池 J 列对齐：FM-FCA/FM-ACM 独立、含 BSW）
+    - 继承正式表同一 TSR 存量行归类值，不新造值）
+  - U=3.0架构新国标（继承存量为主＋上游矩阵交叉校验＋矛盾标黄写疑问，三层口径见规范五·补）
+  - V/W/X=3.0/L3/1.0架构PDU/RTE（以上游 TSR 为准，缺失/为空标黄写疑问）
+  - Y/Z/AA/AB=ASIL/FHTI/FDTI/FRTI（完全追溯上游原文，见规范「五·补」）
+  - AC=FCTI；P/Q=验证方法/验证描述（云文档标注「暂不关注」，不写）；N/O=安全状态对比临时列（不写）
+  - AD 起功能画圈按该页存量行惯例（示例页存量行留空则不写）
+- 写入格式：每项 `{"sheet_id": ..., "range": "A21:Z40", "cells": [[...]]}`，range 矩形边界行列数严格一致（在线操作存档）
+- 需要插行时用 `lark-cli sheets +dim-insert`（position 为插入位置，新行落在该位置前）（在线操作存档）
 - **写入后必须回读验证**（`+csv-get` 读回该区域），确认行列数、值、空行隔开均正确
+- **写入冲突与并发编辑处理**：撞并发编辑冲突（900015205）时重读实时值再改写、不盲目重试；配置类接口突发 40400 / 900015206 时切 csv 通道读数据；写通道 cells-set 优先（多选格用 multiple_values）、csv-put 兜底；写入成败以 data.result 与写后全列回读为最终判据（细则见 `references/ssr_rewrite_rules.md` 附录G 十）
 
-### 6. 交付
+### 6.3 标签池引用与下拉校验
 
-- **改写完的 SSR 以表格形式输出（2026-12-08 需求方定稿）**：产物落位到飞书电子表格目标页表格行（列规范见 `references/ssr_rewrite_rules.md` 附录A）；交付汇报同样以表格呈现（每行一条：TSR ID→SSR ID、写入行号、需求描述摘要、安全状态、处理说明），不以叙述性段落替代表格。
+- **总则（2026-12-04 需求方确认）**：
+  - 凡有相关标签池的列（C 需求状态/F 需求分类/K 严重度/I 章节-新/J 标题-新/M 安全状态/R/S/T 架构执行主体等）取值**必须依据标签池现有标签**
+  - 页内先例优先 → 附录F 二/三/四/五归类 → 附录F 七信号映射命中 → 均无则标黄写疑问，**不新造标签**
+  - 带标签池的列**一律做成下拉框**（池引用下拉默认胶囊高亮）；写入后立即重挂下拉并做逐片段字节级审计 + dropdown-get 抽验（0 无效才可交付）
+  - 完整总则见 `references/ssr_rewrite_rules.md` 附录F 〇
+- **操作五步法（2026-12-04 实操沉淀）**：
+  - ① **建池列**——标签池 sheet 现有列直接引用，**不新建旧 P/Q 池**（实案：I 章节-新→池 C 列 C2:C47 共 46 项；J 标题-新→池 D 列 D2:D128 共 127 项＝细粒度 112 项[接口+故障类型，2026-12-04 起] + 存量粗分类 9 项[兼容存量，不增不删] + D 池独有 15 项；旧 P2:P217/Q2:Q122 已废弃），选项集=页内既有取值 ∪ 附录F 二/三标签池去重并集、**只取既有标签禁新造**；`+cells-set --range` + `--cells @file`（二维数组）写入，写后 csv-get 逐项比对 + 回读既有池列确认 0 破坏
+  - ② **挂池引用**——`+dropdown-set`：I→`--source-range "'标签池'!C2:C47"`（单选 46 色）、J→`--source-range "'标签池'!D2:D128"`（多选 127 色；旧写法 P2:P217/Q2:Q122 废弃），单选不传 `--multiple`、多选传 `--multiple`，**默认胶囊高亮禁 `--highlight=false`**，重挂只改验证规则不改值
+    - **C/F/K/R/S/T 六列（2026-12-08 起）**——C 需求状态→`'标签池'!A2:A6`（单选 5 色）、F 需求分类→`'标签池'!B2:B3`（单选 2 色）、K 严重度→`'标签池'!E2:E4`（单选 3 色）、R PIE060→`'标签池'!H2:H10`（多选 9 色）、S PIE070→`'标签池'!I2:I10`（多选 9 色）、T PIE210→`'标签池'!J2:J13`（多选 12 色），标签池 sheet 的 A/B/E/H/I/J 列与 ConfigCheck-1111 同布局无需新建池列，挂接范围=整列全部数据行、表行数变化时同步扩展（实案 2026-12-08 AIPilot20261207 页 dK0Vgl）
+  - ③ **单格抽验**——`+dropdown-get` 或 `+cells-get --include data_validation` 验 type=listFromRange + range 指向新池
+  - ④ **审计**——逐片段字节级 ∈ 池（禁 strip、'NA'≠'NA '）+ enable_highlight=true 且 highlight_colors 数=池项数 + 重挂前后值基线 0 差异
+  - ⑤ **交付前复核**——全量审计 TOTAL_INVALID=0 + `+changeset-get` 复核改动范围
+  - **坑点**：listFromRange 回读 range 不带 sheet 前缀（写回须补 `'标签池'!`）、全区域 dropdown-get 易截断（127 色×28 格）须用单格、listFromRange items 可能为空（选项集以回源表 csv-get 为准）、写池列超物理行数自动 addRow 属正常、多选列写值须 multiple_values 数组禁逗号拼接、changeset-get 大载荷不支持 `--output-path` 须 stdout 重定向
+  - 完整命令形态见 `references/ssr_rewrite_rules.md` 附录F 〇·一
+
+## 7. SSR 自评规则（4 条，详见 `references/ssr_rewrite_rules.md` 附录G 三）
+
+- **规则一：同对手件故障三类齐备（按标题粒度）**：同一对手件（同章节+同接口 base）的信号值故障、有效性故障、通讯故障，理论上应各有 SSR 监控；仅一侧有对应另一侧缺失 → 标「配对警觉/存疑」（如 IBS 车速接口只有通讯异常无有效性、EPS 手力矩同案）。章节级三类覆盖缺口（多为有效性异常标题本身缺失）只报告、不在表内标记，待用户决定是否补标题/补 SSR。
+- **规则二：同章节安全状态一致性（按章节粒度）**：章节成员=「章节-新」列含该章节的非 Discarded SSR；成员安全状态全一致→SS一致/OK；不一致→SS不一致/NG + 逐 ID 明细；章节仅一条→「仅一条」；无实施→NA。
+- **规则三：H 与 L 故障分类一致性**：「接口属性」(H) 的故障分类必须与「需求描述」(L) 实际监控的故障机制一致；不一致时标签以 L 为准，H 矛盾单列为发现交用户（实案：Pilot_19 曾 H=关联联件故障而描述为 PDU 通讯异常，用户后改 H=通讯故障）。
+- **规则四：安全状态值与选项字节级一致**：M 列值按其下拉选项集逐片段精确匹配（多选按逗号拆分），禁止 strip/规范化：存量 'NA' 与选项 'NA '（尾随空格）不一致、SS20 旧文案与选项新文案不一致等，均显示「数据无效」，须单列清单交用户裁决，不擅改。
+- **豁免与纪律**：Discarded 行不参与规则一实施统计与规则二成员集；重复 ID（如 ACC_26）、数据无效格、H/L 矛盾一律单列为发现，不擅自修改用户数据。
+
+## 8. 交付
+
+- **改写完的 SSR 以表格形式输出（2026-12-08 需求方定稿）**：产物落位到离线输出物目标页表格行（列规范见 `references/ssr_rewrite_rules.md` 附录A）；交付汇报同样以表格呈现（每行一条：TSR ID→SSR ID、写入行号、需求描述摘要、安全状态、处理说明），不以叙述性段落替代表格。
 - 汇报：每条 TSR → SSR ID 映射、写入行号、关键处理说明（拆行/废弃/待确认/存量冲突）
 - 明示发现的问题：上游与正式表存量不一致、枚举值格式差异、待人工确认项
 
@@ -92,11 +189,15 @@ description: 把上游 TSR（技术安全需求）逐条改写为合规的 SSR�
 - 超时值以上游原文为准，不用 FHTI/FDTI 当通讯超时
 - **AIPilot 页通讯异常类判据用 ACC_51 引用式、不写死帧数**（2026-11-20 校正）；三行英文仅 Pilot_12_1 存量沿用
 - 存量行（正式表既有英文句/旧格式）保留原样不重写
-- G/H 必须写（2026-11-12 需求方定稿：最终版无「章节-新/标题-新」列；G=章节名称、H=接口属性，取值按故障语义从规范附录F 二/三标签池归类，页内既有同故障先例优先沿用）；D 列保持清空
+- I/J 必须写（2026-12-09 按云文档 rev2353 校正：G/H 为遗留列、整列置灰不新增；I=章节-新、J=标题-新，取值按故障语义从规范附录F 二/三标签池归类，页内既有同故障先例优先沿用）；D 列保持清空
 - 安全状态/判据数值以**上游最新变更**为准；与正式表存量冲突时提示用户定夺
 - **准入门限不通过不硬改**（2026-11-16 rev2274）：TSR 与 FSR 一致性/追溯/释义/判据三值、预期功能 vs 故障诊断、QM 口径、阈值逐字一致、三类齐备、SS 编号匹配——不过则退回或标黄写疑问；占位字段统一「待更新」不写「未提及」
 
 ## Resources
 
 - `references/ssr_rewrite_rules.md`：完整规范（红线、激活映射、判据模板、条件判断式格式、四页档案、列规范、存量冲突、**附录G 准入门槛与自评规则、附录F 八 信号查询方法论**）——**动手前必读**
-- `scripts/`：14 个可执行脚本 + 4 份配套说明/快照 + `config.json`（**2026-12-08 起并入技能包**），供批量写入/回读/审计/下拉挂接/自评/对账使用。首看 `scripts/00_存档说明.md`（脚本↔Skill 规则映射与已知坑）；**所有轮次参数集中在 `scripts/config.json`**——agent 调用脚本前必须按当前轮次核对并改写该文件（workbook_token / workbook_main_token / pool_sheet_name / target_sheet_name / target_sheet_id / target_last_row / review_sheet_id / sheets 四表 id+last_row；**upstream 上游 TSR 输入文档**：tsr_base_token/tsr_base_name/tsr_base_url/tables 各功能域表 id/tsr_id_field/tsr_desc_field；换工作簿/新表时用 `lark-cli drive +search` 取 token、`lark-cli sheets +workbook-info` 取 sheet_id），**不要改脚本代码**；01/03/07/09 依赖中间文件无硬编码，05 的 JOBS 池引用范围与池列布局强相关需人工核对。脚本经 `lark-cli` 调飞书表格（`+cells-set` / `+csv-get` / `+dropdown-update` 等），运行前提是当前 agent 具备对应表格读写权限。
+- `scripts/`：10 个可执行脚本 + 4 份配套说明/快照 + `config.json`（**2026-12-08 起并入技能包**），供批量写入/回读/审计/下拉挂接/自评/对账使用
+  - 首看 `scripts/00_脚本说明.md`（脚本↔Skill 规则映射与已知坑）
+  - **所有轮次参数集中在 `scripts/config.json`**——agent 调用脚本前必须按当前轮次核对并改写该文件（workbook_token / workbook_main_token / pool_sheet_name / target_sheet_name / target_sheet_id / target_last_row / review_sheet_id / sheets 四表 id+last_row）；**2026-12-08 起全用离线表：改写输入输出以 `offline_io/` 离线 xlsx 为准（见 references 资源坐标「输入输出物与离线版本约定」），config 内在线参数仅存档参考（历史脚本操作在线表格用），离线读写用 openpyxl/pandas 直接操作离线文件**
+  - **不要改脚本代码**；01/03/07/09 依赖中间文件无硬编码，05 的 JOBS 池引用范围与池列布局强相关需人工核对
+  - 脚本经 `lark-cli` 调飞书表格（`+cells-set` / `+csv-get` / `+dropdown-update` 等），运行前提是当前 agent 具备对应表格读写权限。

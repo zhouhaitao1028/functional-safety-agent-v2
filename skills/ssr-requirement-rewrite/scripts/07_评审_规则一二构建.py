@@ -1,8 +1,12 @@
-import json, csv, io, re
+"""r36 一次性存档：构建 LWJ 评审表规则一/二写回载荷。缺中间文件不可跑。"""
+import json, csv, io, re, os
 
-lwj=json.load(open('lwj_parsed_r36.json'))   # row->[A..L]
-snap=json.load(open('pilot_r34_snap.json'))
-plan=json.load(open('ij_plan_r34.json'))
+BASE = os.path.dirname(os.path.abspath(__file__))
+load = lambda name: json.load(open(os.path.join(BASE, name), encoding='utf-8'))
+
+lwj=load('lwj_parsed_r36.json')   # row->[A..L]
+snap=load('pilot_r34_snap.json')
+plan=load('ij_plan_r34.json')
 
 # --- SSR records (non-Discarded only for implementation) ---
 recs=[]
@@ -79,7 +83,7 @@ for r in IN_SCOPE:
     if any(existing):
         print(f'row{r}: preserved user cells: {[i for i,e in enumerate(existing) if e]}')
 
-json.dump({str(k):v for k,v in fill.items()},open('lwj_fill_r36.json','w'),ensure_ascii=False,indent=1)
+json.dump({str(k):v for k,v in fill.items()},open(os.path.join(BASE,'lwj_fill_r36.json'),'w',encoding='utf-8'),ensure_ascii=False,indent=1)
 print('---')
 print('rows:',len(fill))
 na=[r for r,v in fill.items() if v[0]=='NA']

@@ -1,8 +1,11 @@
-import json
+"""r34 一次性存档：生成章节/标题映射计划（旧 30 列版 I/J 列）。缺中间文件不可跑。"""
+import json, os
 
-snap = json.load(open('pilot_r34_snap.json'))
-old  = json.load(open('pilot_after_user_edit.json'))   # keyed by row(str), has 'id','I','J'
-pool = json.load(open('pool_r34_parsed.json'))
+BASE = os.path.dirname(os.path.abspath(__file__))
+
+snap = json.load(open(os.path.join(BASE, 'pilot_r34_snap.json'), encoding='utf-8'))
+old  = json.load(open(os.path.join(BASE, 'pilot_after_user_edit.json'), encoding='utf-8'))   # keyed by row(str), has 'id','I','J'
+pool = json.load(open(os.path.join(BASE, 'pool_r34_parsed.json'), encoding='utf-8'))
 
 poolC = {t for _, t in pool['C']}
 poolD = {t for _, t in pool['D']}
@@ -67,5 +70,5 @@ print('missing:', missing, [plan[r]['id'] for r in missing] if missing else '')
 print('--- audit errors:', len(audit_err))
 for e in audit_err: print(' !!', e)
 
-json.dump(plan, open('ij_plan_r34.json','w'), ensure_ascii=False, indent=1)
+json.dump(plan, open(os.path.join(BASE, 'ij_plan_r34.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print('saved ij_plan_r34.json')
