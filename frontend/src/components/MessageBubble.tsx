@@ -19,7 +19,8 @@ function headingFor(state?: string): string {
   if (state === 'completed') return '任务已完成'
   if (state === 'failed') return '执行失败'
   if (state === 'executing') return '正在执行确定性任务'
-  return '需要你补充信息'
+  if (state === 'needs_input') return '需要你补充信息'
+  return '系统消息'
 }
 
 interface MessageBubbleProps {

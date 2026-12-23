@@ -1261,7 +1261,7 @@ def create_app(
                 append_flow_message(
                     "assistant",
                     reply.get("content", ""),
-                    {"channel": "chat"},
+                    {"channel": "chat", "state": "answered"},
                 )
                 return {
                     "state": "completed",
