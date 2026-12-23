@@ -389,12 +389,12 @@ class FeishuBot:
                 or "请把新旧两份总览表路径发给我（或先发新表文件，再发旧表文件），我来对比。",
             )
             return
-        if not reply:
-            # 路由器没给回复（或路由失败）时退回对话兜底
-            try:
-                reply = self.backend.chat(text, project_id)
-            except Exception:
-                reply = HELP_TEXT
+        # chat 及其他意图：不用路由器顺手生成的回复（低温无记忆，会复读），
+        # 一律走带项目上下文和温度的 /api/chat 对话兜底
+        try:
+            reply = self.backend.chat(text, project_id)
+        except Exception:
+            reply = reply or HELP_TEXT
         self.reply_text(message_id, reply)
 
     def _handle_doc_links(self, chat_id: str, message_id: str, project_id: str, text: str) -> None:
