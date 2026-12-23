@@ -20,6 +20,8 @@ from pathlib import Path
 
 import requests
 
+from fs_agent_v2.feishu_docs import DOC_LINK_PATTERN, fetch_url
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BASE_URL = os.environ.get("BOT_BASE_URL", "http://127.0.0.1:8000")
 BINDINGS_PATH = PROJECT_ROOT / "data" / "feishu_bindings.json"
@@ -28,6 +30,7 @@ POLL_INTERVAL = 3.0
 POLL_TIMEOUT = 900.0
 TERMINAL_STATES = {"completed", "failed", "needs_input", "answered", "needs_clarification"}
 PATH_PATTERN = re.compile(r"[A-Za-z]:[\\/][^\s\"'，。；]+", re.IGNORECASE)
+TSR_ID_PATTERN = re.compile(r"TSR_[A-Za-z0-9]+_[A-Za-z0-9_]+_\d+")
 
 
 def _load_env() -> tuple[str, str]:
@@ -206,6 +209,8 @@ class FeishuBot:
             "ReplyMessageRequestBody": ReplyMessageRequestBody,
         }
         app_id, secret = _load_env()
+        self.app_id = app_id
+        self.app_secret = secret
         self.backend = BackendClient()
 
         handler = (
@@ -345,6 +350,10 @@ class FeishuBot:
                 f"当前任务状态：{memory.get('state', '空闲')}\n最近产物：{memory.get('last_overview', '无')}",
             )
             return
+        if DOC_LINK_PATTERN.search(text):
+            # 飞书云文档链接（docx/表格/多维表/wiki）：应用身份读取后再处理
+            self._handle_doc_links(chat_id, message_id, project_id, text)
+            return
         if PATH_PATTERN.search(text):
             # 含文件路径的消息（如引擎追问"请提供旧表路径"后的回答）原样透传，
             # 让引擎自己的意图解析去提取路径。
@@ -386,6 +395,56 @@ class FeishuBot:
                 reply = HELP_TEXT
         self.reply_text(message_id, reply)
 
+    def _handle_doc_links(self, chat_id: str, message_id: str, project_id: str, text: str) -> None:
+        urls = [m.group(0) for m in DOC_LINK_PATTERN.finditer(text)][:3]
+        if not urls:
+            return
+        fetched: list[dict] = []
+        errors: list[str] = []
+        for url in urls:
+            try:
+                fetched.append(fetch_url(self.app_id, self.app_secret, url))
+            except Exception as exc:
+                errors.append(f"{url[:60]}… → {exc}")
+        if not fetched:
+            self.reply_text(
+                message_id,
+                "读取飞书文档失败：\n" + "\n".join(errors)
+                + "\n\n常见原因：文档未对机器人应用开放（把文档加为应用可用范围，"
+                "或把机器人拉进文档所在群），或开放平台权限未发布。"
+                "也可以直接把文件拖进聊天发我。",
+            )
+            return
+        # 文档（docx）：内容含 TSR 特征 → 直接进 SSR 改写；否则提示已读取
+        doc = next((f for f in fetched if f.get("kind") == "docx"), None)
+        if doc is not None:
+            content = str(doc.get("content", ""))
+            brief = f"已读取飞书文档《{doc.get('name')}》（{len(content)} 字）。"
+            if TSR_ID_PATTERN.search(content):
+                self.reply_text(message_id, brief + "检测到 TSR 需求，开始 SSR 改写…")
+                self._run_ssr(chat_id, message_id, project_id, content)
+                return
+            if len(fetched) == 1:
+                self.reply_text(
+                    message_id,
+                    brief + "内容里没有识别到 TSR 需求。如需 SSR 改写，请发包含 TSR "
+                    "需求的文档链接，或直接发 TSR ID。",
+                )
+                return
+        # 表格类（sheets/base 已转存 xlsx）走既有文件处理逻辑
+        xlsx = next((f for f in fetched if f.get("path")), None)
+        if xlsx is not None:
+            labels = [
+                ("文档" if f.get("kind") == "docx" else "在线表格") + f"《{f.get('name')}》"
+                for f in fetched
+            ]
+            self.reply_text(message_id, "已读取" + "、".join(labels) + "，开始处理…")
+            self._handle_xlsx_input(
+                chat_id, message_id, project_id, Path(xlsx["path"]), Path(xlsx["path"]).name
+            )
+            return
+        self.reply_text(message_id, "已读取文档，但没有可处理的表格内容。")
+
     def _handle_file(self, chat_id: str, message_id: str, content: dict) -> None:
         filename = Path(content.get("file_name", "upload.zip")).name
         suffix = Path(filename).suffix.lower()
@@ -394,31 +453,38 @@ class FeishuBot:
         local = DOWNLOAD_DIR / f"{int(time.time())}_{filename}"
         local.write_bytes(payload)
         project_id = self.backend.ensure_project(chat_id)
-        server_path = self.backend.upload(project_id, filename, payload)
         if suffix in (".xlsx", ".xlsm"):
-            memory = self.backend.working_memory(project_id)
-            if memory.get("last_overview"):
-                self.reply_text(
-                    message_id,
-                    f"已收到 {filename}，正在将其作为旧表与最新总览表对比…",
-                )
-                self._run_generation(
-                    chat_id,
-                    message_id,
-                    project_id,
-                    f"对比接口总览表，旧表路径：{server_path}",
-                    input_path="",
-                )
-                return
-            self.reply_text(
-                message_id,
-                f"已收到 {filename}。本会话还没有可对比的最新总览表，先发 zip 接口包"
-                "生成一份，再发这个 xlsx 即可对比。",
-            )
+            self._handle_xlsx_input(chat_id, message_id, project_id, local, filename)
             return
+        server_path = self.backend.upload(project_id, filename, payload)
         self.reply_text(message_id, f"已收到文件 {filename}，开始生成接口总览表…")
         self._run_generation(
             chat_id, message_id, project_id, "生成接口总览表", input_path=server_path
+        )
+
+    def _handle_xlsx_input(
+        self, chat_id: str, message_id: str, project_id: str, local: Path, filename: str
+    ) -> None:
+        payload = local.read_bytes()
+        server_path = self.backend.upload(project_id, filename, payload)
+        memory = self.backend.working_memory(project_id)
+        if memory.get("last_overview"):
+            self.reply_text(
+                message_id,
+                f"已收到 {filename}，正在将其作为旧表与最新总览表对比…",
+            )
+            self._run_generation(
+                chat_id,
+                message_id,
+                project_id,
+                f"对比接口总览表，旧表路径：{server_path}",
+                input_path="",
+            )
+            return
+        self.reply_text(
+            message_id,
+            f"已收到 {filename}。本会话还没有可对比的最新总览表，先发 zip 接口包"
+            "生成一份，再发这个 xlsx 即可对比。",
         )
 
     def _run_ssr(
@@ -496,9 +562,11 @@ class FeishuBot:
 HELP_TEXT = (
     "【功能安全 Agent 飞书机器人】\n"
     "1. 直接发 zip/xlsx 接口包文件 → 自动生成《软件组件接口收发总览表》并回传\n"
-    "2. 发「生成接口总览表」→ 用上次的输入再跑一次\n"
-    "3. 发「状态」→ 查看当前任务进度与最近产物\n"
-    "4. 发「SSR改写」+ TSR 原文或批次 → 按 ssr-requirement-rewrite 规范改写为"
+    "2. 发飞书云文档/在线表格/多维表格链接 → 应用身份自动读取后处理\n"
+    "   （文档含 TSR 需求时直接进入 SSR 改写；需先将文档对机器人开放）\n"
+    "3. 发「生成接口总览表」→ 用上次的输入再跑一次\n"
+    "4. 发「状态」→ 查看当前任务进度与最近产物\n"
+    "5. 发「SSR改写」+ TSR 原文或批次 → 按 ssr-requirement-rewrite 规范改写为"
     "SSR 需求描述，回传改写方案\n"
     "复杂任务（Manager 规划、追溯确认、对比分析）请使用网页控制台。"
 )
