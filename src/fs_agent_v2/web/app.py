@@ -456,8 +456,8 @@ _SSR_TOOL_DEFINITIONS = [
         "function": {
             "name": "run_python",
             "description": (
-                "执行一段 Python 代码（离线模式核心工具），工作目录为技能包 "
-                "offline_io/（含 TSR 上游、ConfigCheck-1111 输出物、接口收发总览表"
+                "执行一段 Python 代码（离线模式核心工具），工作目录为数据区 "
+                "data/offline_io/（含 TSR 上游、ConfigCheck-1111 输出物、接口收发总览表"
                 "等离线 xlsx）。可用 openpyxl/pandas 查上游 TSR 字段、查信号映射、"
                 "读写输出物表格、回读校验。print 输出会作为结果返回。"
             ),
@@ -526,7 +526,12 @@ def _run_ssr_command(command: list[str], cwd: Path | None) -> str:
     return _truncate_tool_output(output)
 
 
-def _execute_ssr_tool(skill_dir: Path, name: str, arguments: dict) -> str:
+def _execute_ssr_tool(
+    skill_dir: Path,
+    name: str,
+    arguments: dict,
+    offline_dir: Path | None = None,
+) -> str:
     if name == "run_lark_cli":
         args = str(arguments.get("args", "")).strip()
         if not args:
@@ -568,7 +573,7 @@ def _execute_ssr_tool(skill_dir: Path, name: str, arguments: dict) -> str:
         code = str(arguments.get("code", "")).strip()
         if not code:
             raise ValueError("code 不能为空")
-        workdir = skill_dir / _SSR_OFFLINE_IO_DIRNAME
+        workdir = offline_dir or (skill_dir / _SSR_OFFLINE_IO_DIRNAME)
         workdir.mkdir(parents=True, exist_ok=True)
         handle = tempfile.NamedTemporaryFile(
             "w", suffix=".py", encoding="utf-8", delete=False
@@ -1350,7 +1355,7 @@ def create_app(
                             "references/ssr_rewrite_rules.md（动手前必读）与 "
                             "scripts/00_脚本说明.md；\n"
                             "2) 上游定位与信号查询全部离线：用 run_python（openpyxl/"
-                            "pandas，工作目录=技能包 offline_io/）从《L2域控系统技术安全"
+                            "pandas，工作目录=data/offline_io/）从《L2域控系统技术安全"
                             "需求TSR_V1.0.xlsx》按 TSR ID 提取 desc、safe_state、PDU、"
                             "功能打勾列、ASIL、FDTI/FHTI/FRTI、变更记录（变更后值为准）；"
                             "信号→PDU 归属查《软件组件接口收发总览表_PIE210_PIE400.xlsx》"
@@ -1392,6 +1397,8 @@ def create_app(
                 # 有界工具循环：模型可反复调用 lark-cli/技能文件/脚本完成真实
                 # 查表-改写-写入-回读，直到给出不含工具调用的最终表格汇报
                 skill_dir = _ssr_skill_dir(project_dir)
+                # 离线表格数据区：data/offline_io/（与 data/projects 同级）
+                offline_dir = project_dir.parent.parent / _SSR_OFFLINE_IO_DIRNAME
                 final_content = ""
                 lark_write_count = 0
                 empty_nudges = 0
@@ -1456,7 +1463,9 @@ def create_app(
                                 or ""
                             ).replace("\n", " ")[:120]
                             tool_trace.append(f"r{_round + 1} {tool_name}({arg_hint})")
-                            result = _execute_ssr_tool(skill_dir, tool_name, tool_args)
+                            result = _execute_ssr_tool(
+                                skill_dir, tool_name, tool_args, offline_dir
+                            )
                             if tool_name == "run_lark_cli" and any(
                                 marker in str(tool_args.get("args", ""))
                                 for marker in _SSR_LARK_WRITE_MARKERS

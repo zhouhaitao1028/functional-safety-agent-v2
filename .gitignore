@@ -19,7 +19,8 @@ tests/_tmp/
 config/local/
 .idea/
 .trae/
-data/
+data/*
+!data/offline_io/
 # Web console build output is committed so `python run.py web` works after clone
 !src/fs_agent_v2/web/static/dist/
 !src/fs_agent_v2/web/static/dist/**
