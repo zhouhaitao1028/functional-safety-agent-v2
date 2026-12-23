@@ -115,10 +115,12 @@ class BackendClient:
         value = response.json().get("working", {}).get("software_interface") or {}
         return value.get("value") or {}
 
-    def chat(self, message: str) -> str:
-        """非任务类消息走后端模型对话兜底。"""
+    def chat(self, message: str, project_id: str = "") -> str:
+        """非任务类消息走后端模型对话兜底（带项目上下文）。"""
         response = self.session.post(
-            f"{BASE_URL}/api/chat", json={"message": message}, timeout=120
+            f"{BASE_URL}/api/chat",
+            json={"message": message, "project_id": project_id},
+            timeout=120,
         )
         response.raise_for_status()
         return response.json()["reply"]
@@ -390,7 +392,7 @@ class FeishuBot:
         if not reply:
             # 路由器没给回复（或路由失败）时退回对话兜底
             try:
-                reply = self.backend.chat(text)
+                reply = self.backend.chat(text, project_id)
             except Exception:
                 reply = HELP_TEXT
         self.reply_text(message_id, reply)

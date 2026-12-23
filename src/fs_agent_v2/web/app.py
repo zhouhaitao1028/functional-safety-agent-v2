@@ -117,6 +117,7 @@ class QuickTaskRunRequest(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
+    project_id: str = ""
     model: Literal["deepseek-flash", "deepseek-v4-pro"] = "deepseek-flash"
 
 
@@ -962,25 +963,33 @@ def create_app(
     async def chat(body: ChatRequest):
         """轻量对话兜底：供飞书机器人回答非任务类消息。"""
         client = _deepseek_client(engine, "manager_agent", body.model)
+        client.temperature = 0.6  # 闲聊要有变化，不受任务通道低温影响
         messages = [
             {
                 "role": "system",
                 "content": (
-                    "你是「功能安全 Agent」的飞书助手，面向汽车电子功能安全工程师。"
-                    "你能做的事：用户直接发 zip/xlsx 接口包文件即可自动生成"
-                    "《软件组件接口收发总览表》并回传；发「对比接口总览表」并按提示"
-                    "提供旧表路径可做新旧对比；发「SSR改写」加 TSR 原文或批次，"
-                    "可按 ssr-requirement-rewrite 规范把 TSR 改写为 SSR 需求描述"
-                    "并回传方案；发「状态」可查任务进度。"
-                    "更复杂的任务（Manager 规划、HARA、追溯确认等）请引导用户使用"
-                    "网页控制台。请用中文简洁、专业地回答用户问题。"
-                    "像正常助手一样自然交流，直接回答问题本身；"
-                    "只有在用户询问你能做什么、或明显不知道怎么操作时，"
-                    "才介绍上述用法，不要每次回答都罗列功能清单。"
+                    "你是「功能安全 Agent」飞书机器人，服务对象是汽车电子功能安全"
+                    "工程师。像正常助手一样自然交流：先直接回答用户问的问题本身，"
+                    "口吻轻松、每次措辞可以不同；用户没问的不要展开。只在用户"
+                    "明显想知道你能做什么时，才简要介绍能力（zip/xlsx 接口包生成"
+                    "《软件组件接口收发总览表》、新旧总览表对比、SSR 需求改写、"
+                    "任务进度查询，复杂任务引导去网页控制台），两三句带过，"
+                    "不要每次都罗列功能清单。"
                 ),
             },
-            {"role": "user", "content": body.message},
         ]
+        if body.project_id:
+            # 注入最近对话，避免每条消息都像全新会话一样机械重复
+            try:
+                history = engine.load_messages(body.project_id, limit=10)
+                for item in history[-8:]:
+                    role = item.get("role")
+                    content = str(item.get("content") or "")[:600]
+                    if role in ("user", "assistant") and content:
+                        messages.append({"role": role, "content": content})
+            except Exception:
+                pass
+        messages.append({"role": "user", "content": body.message})
         try:
             reply = await run_in_threadpool(client.complete, messages, [])
         except FunctionalSafetyError as exc:
