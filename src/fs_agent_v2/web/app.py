@@ -1558,6 +1558,10 @@ def create_app(
                 f"SSR改写汇报_{datetime.now():%Y%m%d_%H%M%S}.md"
             )
             artifact_path.write_text(content, encoding="utf-8")
+            _failed = any(
+                marker in content
+                for marker in ("未能完成", "未完成写入", "无法读取", "执行失败")
+            )
             _prior_value = (
                 engine.execution.get_working_memory(project_id, "software_interface")
                 or {}
@@ -1571,10 +1575,6 @@ def create_app(
                     "last_task": "ssr_requirement_rewrite",
                     "last_overview": str(artifact_path),
                 },
-            )
-            _failed = any(
-                marker in content
-                for marker in ("未能完成", "未完成写入", "无法读取", "执行失败")
             )
             if _failed:
                 message = (
@@ -1591,7 +1591,7 @@ def create_app(
                 message + "\n\n" + content,
                 {
                     "channel": "ssr_rewrite",
-                    "state": "completed",
+                    "state": "failed" if _failed else "completed",
                     "result_artifacts": [
                         {
                             "type": "ssr_rewrite_plan",
@@ -1611,7 +1611,7 @@ def create_app(
                 },
             )
             return {
-                "state": "completed",
+                "state": "failed" if _failed else "completed",
                 "quick_task": definition,
                 "message": message,
                 "result_artifacts": [
