@@ -1467,7 +1467,10 @@ def create_app(
                             "需上传云盘时可调 run_lark_cli drive +upload 原地覆盖"
                             "（唯一允许的在线操作）。\n"
                             "scripts/ 目录脚本与 config.json 为在线表格历史存档，离线模式"
-                            "不运行；绝不编造写入成功，失败环节如实说明。\n\n"
+                            "不运行；绝不编造写入成功，失败环节如实说明。\n"
+                            f"今天是 {datetime.now():%Y-%m-%d}（以本机系统时间为准）："
+                            "ChangeLog 的变更日期、B 列变更记录的 YYMMDD 都必须用"
+                            "这个真实日期，不要猜、不要沿用旧行日期。\n\n"
                             f"{skill_block}"
                         ),
                     },
