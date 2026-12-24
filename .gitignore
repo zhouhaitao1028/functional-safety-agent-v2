@@ -25,3 +25,4 @@ data/*
 !src/fs_agent_v2/web/static/dist/
 !src/fs_agent_v2/web/static/dist/**
 
+data/offline_io/~$*.xlsx
