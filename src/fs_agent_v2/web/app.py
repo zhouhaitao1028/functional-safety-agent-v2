@@ -908,10 +908,26 @@ def create_app(
         state_line = ""
         if body.project_id:
             try:
-                memory = engine.working_memory(body.project_id)
+                _state_map = {
+                    "completed": "已完成",
+                    "failed": "失败",
+                    "running": "执行中",
+                    "executing": "执行中",
+                    "needs_input": "等待补充输入",
+                }
+                memory_value = (
+                    engine.execution.get_working_memory(
+                        body.project_id, "software_interface"
+                    )
+                    or {}
+                ).get("value") or {}
+                last_task = str(memory_value.get("last_task") or "")
+                last_overview = str(memory_value.get("last_overview") or "")
                 state_line = (
-                    f"\n[当前项目状态] 任务状态：{memory.get('state', '空闲')}；"
-                    f"最近产物：{memory.get('last_overview') or '无'}"
+                    "\n[当前项目状态] "
+                    f"任务状态：{_state_map.get(str(memory_value.get('state', '')), '空闲')}；"
+                    f"最近任务：{last_task or '无'}；"
+                    f"最近产物：{Path(last_overview).name if last_overview else '无'}"
                 )
             except Exception:
                 state_line = "\n[当前项目状态] 任务状态：空闲"
@@ -938,7 +954,9 @@ def create_app(
                             "总览表》；「对比接口总览表」做新旧对比；粘贴 TSR 原文或"
                             " ID 批次做 SSR 需求改写；问「任务进度」查状态。\n"
                             "- status：询问任务进度/状态/最近产物。reply 基于给出的"
-                            "项目状态信息用中文简短回答。\n"
+                            "项目状态信息用中文简短回答；若用户问的是刚完成任务的"
+                            "具体细节（写了哪一行/用了什么方法/skill），改用 chat"
+                            " 基于对话历史回答。\n"
                             "- ssr_rewrite：要求 TSR 改写 SSR，且消息里含 TSR ID"
                             "（形如 TSR_ 开头的编号，只有 ID 没有原文也算）或 TSR"
                             " 原文/desc/ASIL/安全状态等字段。agent 会从本地离线 TSR"
@@ -980,6 +998,8 @@ def create_app(
                     "你是「功能安全 Agent」飞书机器人，服务对象是汽车电子功能安全"
                     "工程师。像正常助手一样自然交流：先直接回答用户问的问题本身，"
                     "口吻轻松、每次措辞可以不同；用户没问的不要展开。"
+                    "对话历史里若有多个任务结果，以最近一条为准，"
+                    "不要拿早已过期的旧状态回答当下问题。"
                     "若用户问「刚才/以上任务做了什么、用了什么 skill/方法/规范」，"
                     "基于上面的对话历史如实具体回答，点名实际用到的技能与产物"
                     "（例如刚跑完 SSR 改写：用的是 ssr-requirement-rewrite 技能包，"
