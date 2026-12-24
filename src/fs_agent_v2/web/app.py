@@ -472,6 +472,13 @@ _SSR_TOOL_DEFINITIONS = [
     },
 ]
 
+# 闲聊对话通道仅开放 run_python：供日期时间（提示词直供）之外的实时查询（天气等）
+_CHAT_TOOL_DEFS = [
+    tool
+    for tool in _SSR_TOOL_DEFINITIONS
+    if tool["function"]["name"] == "run_python"
+]
+
 
 def _ssr_complete_with_retry(client: object, messages: list, tools: list, attempts: int = 3):
     """模型调用带网络瞬断重试（SSL EOF / 超时等），指数退避 5s/10s。"""
@@ -1030,6 +1037,13 @@ def create_app(
                     "（共 6 个 xlsx，含 ConfigCheck-1111 输出物），"
                     "用户问文件在哪时直接给这个路径；"
                     "改写汇报 md 文件在对应项目目录的 ssr_outputs 子目录下。"
+                    f"当前时间：{datetime.now():%Y-%m-%d %H:%M}，"
+                    "用户问日期/星期/时间直接按它回答，不要猜。\n"
+                    "你有一个 run_python 工具（本机 Python，可访问公网）："
+                    "仅当用户问天气等实时信息时才调用，查天气建议用 open-meteo"
+                    "（免费无需 key）：geocoding-api.open-meteo.com/v1/search?name=城市"
+                    " 查经纬度，再请求 api.open-meteo.com/v1/forecast 取 current 数据；"
+                    "基础查询最多调用 2 次，拿到结果就停止调用、组织成口语回答。"
                 ),
             },
         ]
@@ -1046,7 +1060,45 @@ def create_app(
                 pass
         messages.append({"role": "user", "content": body.message})
         try:
-            reply = await run_in_threadpool(client.complete, messages, [])
+            # 基础能力小工具循环（最多 3 轮）：仅 run_python，供天气等实时查询
+            _chat_dir = project_dir / "data" / _SSR_OFFLINE_IO_DIRNAME
+            _chat_skill = project_dir / "skills" / _SSR_SKILL_DIRNAME
+            reply: dict = {}
+            for _ in range(3):
+                reply = await run_in_threadpool(client.complete, messages, _CHAT_TOOL_DEFS)
+                calls = reply.get("tool_calls") or []
+                if not calls:
+                    break
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": reply.get("content"),
+                        "tool_calls": calls,
+                    }
+                )
+                for tool_call in calls:
+                    try:
+                        fn = tool_call.get("function") or {}
+                        raw_args = fn.get("arguments", "{}")
+                        tool_args = (
+                            json.loads(raw_args)
+                            if isinstance(raw_args, str)
+                            else (raw_args or {})
+                        )
+                        result = _execute_ssr_tool(
+                            _chat_skill, str(fn.get("name") or ""), tool_args, _chat_dir
+                        )
+                    except Exception as exc:  # noqa: BLE001 - 工具错误回传模型自愈
+                        result = f"工具调用失败：{exc}"
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": str(tool_call.get("id") or ""),
+                            "content": str(result)[:8000],
+                        }
+                    )
+            if not str(reply.get("content") or "").strip():
+                reply = await run_in_threadpool(client.complete, messages, [])
         except FunctionalSafetyError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         content = reply.get("content", "")
