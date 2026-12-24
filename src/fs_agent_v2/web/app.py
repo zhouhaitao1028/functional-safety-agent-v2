@@ -8,6 +8,7 @@ import asyncio
 import json
 import re
 import shlex
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -1673,6 +1674,20 @@ def create_app(
                 f"SSR改写汇报_{datetime.now():%Y%m%d_%H%M%S}.md"
             )
             artifact_path.write_text(content, encoding="utf-8")
+            # 输出物工作簿随交付：复制 ConfigCheck 到 ssr_outputs，
+            # 飞书自动回传文件、网页端可下载（服务上云后用户拿不到本地盘）
+            workbook_artifact = ""
+            try:
+                for cand in sorted(offline_dir.glob("*ConfigCheck*.xlsx")):
+                    if cand.name.startswith("~$"):
+                        continue
+                    stamp = f"{datetime.now():%Y%m%d_%H%M%S}"
+                    dest = outputs_dir / f"SSR改写结果_{stamp}{cand.suffix}"
+                    shutil.copy2(cand, dest)
+                    workbook_artifact = str(dest)
+                    break
+            except Exception:  # noqa: BLE001 - 复制失败不阻塞交付，只少个附件
+                workbook_artifact = ""
             _failed = any(
                 marker in content
                 for marker in ("未能完成", "未完成写入", "无法读取", "执行失败")
@@ -1701,18 +1716,20 @@ def create_app(
                     "SSR 改写已完成，交付汇报如下（含每条 TSR→SSR 映射、写入行号、"
                     "需求描述摘要、安全状态与处理说明；标黄待确认与存量冲突项已逐条列明）："
                 )
+            _artifacts: list[dict] = [
+                {"type": "ssr_rewrite_plan", "path": str(artifact_path)}
+            ]
+            if workbook_artifact:
+                _artifacts.append(
+                    {"type": "ssr_workbook", "path": workbook_artifact}
+                )
             append_flow_message(
                 "assistant",
                 message + "\n\n" + content,
                 {
                     "channel": "ssr_rewrite",
                     "state": "failed" if _failed else "completed",
-                    "result_artifacts": [
-                        {
-                            "type": "ssr_rewrite_plan",
-                            "path": str(artifact_path),
-                        }
-                    ],
+                    "result_artifacts": _artifacts,
                     "model": body.model,
                 },
             )
@@ -1729,9 +1746,7 @@ def create_app(
                 "state": "failed" if _failed else "completed",
                 "quick_task": definition,
                 "message": message,
-                "result_artifacts": [
-                    {"type": "ssr_rewrite_plan", "path": str(artifact_path)}
-                ],
+                "result_artifacts": _artifacts,
             }
 
         def run_quick_task_flow() -> dict:
