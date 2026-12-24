@@ -458,9 +458,10 @@ _SSR_TOOL_DEFINITIONS = [
             "name": "run_python",
             "description": (
                 "执行一段 Python 代码（离线模式核心工具），工作目录为数据区 "
-                "data/offline_io/（含 TSR 上游、ConfigCheck-1111 输出物、接口收发总览表"
-                "等离线 xlsx）。可用 openpyxl/pandas 查上游 TSR 字段、查信号映射、"
-                "读写输出物表格、回读校验。print 输出会作为结果返回。"
+                "data/offline_io/（离线 xlsx 数据区：上游 TSR、输出物工作簿、"
+                "接口收发总览表等，以实际文件为准）。可用 openpyxl/pandas 查上游 "
+                "TSR 字段、查信号映射、读写输出物表格、回读校验。print 输出会作为"
+                "结果返回。"
             ),
             "parameters": {
                 "type": "object",
@@ -489,6 +490,12 @@ def _ssr_complete_with_retry(client: object, messages: list, tools: list, attemp
 
 def _ssr_skill_dir(project_dir: Path) -> Path:
     return (project_dir / "skills" / _SSR_SKILL_DIRNAME).resolve()
+
+
+def _ssr_offline_inventory(offline_dir: Path) -> str:
+    """运行时扫描离线数据区，生成实际文件清单（提示词不写死版本化文件名）。"""
+    names = sorted(p.name for p in offline_dir.glob("*.xlsx"))
+    return "、".join(names) if names else "（空：无任何 xlsx，查表与写入均无法执行）"
 
 
 def _truncate_tool_output(text: str, limit: int = _SSR_TOOL_OUTPUT_LIMIT) -> str:
@@ -1223,8 +1230,8 @@ def create_app(
             if not request_text or request_text == "生成软件接口总览表":
                 message = (
                     "请提供要改写的内容：直接给一批 TSR ID"
-                    "（我会从离线《L2域控系统技术安全需求TSR_V1.0.xlsx》"
-                    "提取原文），或直接粘贴 TSR 原文"
+                    "（我会从本地离线 TSR 表按 ID 提取原文），"
+                    "或直接粘贴 TSR 原文"
                     "（desc、安全状态、ASIL、PDU 等字段）。"
                 )
                 append_flow_message(
@@ -1353,6 +1360,9 @@ def create_app(
                 client = _deepseek_client(
                     engine, definition["agent_id"], body.model
                 )
+                # 离线表格数据区：<仓库根>/data/offline_io/（project_dir 即仓库根）
+                offline_dir = project_dir / "data" / _SSR_OFFLINE_IO_DIRNAME
+                inventory = _ssr_offline_inventory(offline_dir)
                 messages = [
                     {
                         "role": "system",
@@ -1368,24 +1378,25 @@ def create_app(
                             "05_写入校验_安全状态规则 / 06_准入门槛_台账与排障.md，"
                             "动手前必读）与 scripts/00_脚本说明.md；\n"
                             "2) 上游定位与信号查询全部离线：用 run_python（openpyxl/"
-                            "pandas，工作目录=data/offline_io/）从《L2域控系统技术安全"
-                            "需求TSR_V1.0.xlsx》按 TSR ID 提取 desc、safe_state、PDU、"
-                            "功能打勾列、ASIL、FDTI/FHTI/FRTI、变更记录（变更后值为准）；"
-                            "信号→PDU 归属查《软件组件接口收发总览表_PIE210_PIE400.xlsx》"
-                            "信号Mapping 列；FSR 对照用《1.0_3.0架构平台_L2功能安全_FSR汇总"
-                            "V1.9R2.1-20261102.xlsx》。注意：6 个离线表格（含标签池.xlsx，"
-                            "I/J 下拉值与缩略语池均查它）就在当前工作目录，"
-                            "os.listdir('.') 可见；SKILL.md 提到的 ~/.aily/workspace/"
-                            "offline_io 是原作者机器的路径，本机不存在，不要去任何其他"
-                            "目录（含用户主目录）搜索表格，直接用相对路径即可；\n"
+                            "pandas，工作目录=data/offline_io/，os.listdir('.') 可见"
+                            "实际文件）。当前数据区实际文件清单：" + inventory + "。\n"
+                            "按文件名对号入座（以实际文件为准，不要假设其他版本号的"
+                            "文件名）：名称含「TSR」的是上游表，按 TSR ID 提取 desc、"
+                            "safe_state、PDU、功能打勾列、ASIL、FDTI/FHTI/FRTI、"
+                            "变更记录（变更后值为准）；名称含「接口收发总览」的查"
+                            "信号Mapping 列得信号→PDU 归属；名称含「FSR汇总」的做 "
+                            "FSR 对照；名称含「标签池」的查 I/J 下拉值与缩略语池；"
+                            "SKILL.md 提到的 ~/.aily/workspace/offline_io 是原作者"
+                            "机器的路径，本机不存在，不要去任何其他目录（含用户主目录）"
+                            "搜索表格，直接用相对路径即可；\n"
                             "3) 准入门限（TSR 18 项 + SSR 撰写 6 项）不过不硬改，退回或标黄"
                             "写疑问；\n"
                             "4) 落位：按 TSR ID 前缀与打勾列定页/系列/编号（查输出物 A 列"
                             "避撞号）；I=章节-新、J=标题-新 按附录F 信号映射与故障语义归类"
                             "（G/H 为遗留置灰列不写）；组装 L 列四层结构/条件判断式/ACC_51 "
                             "引用式判据、M 列安全状态（附录E）；Y~AB 四列完全追溯上游原文；\n"
-                            "5) 写入：用 run_python(openpyxl) 写离线输出物"
-                            "《L2平台化_IPD_MCU应用层SSR-ConfigCheck-1111.xlsx》——"
+                            "5) 写入：用 run_python(openpyxl) 写名称含「ConfigCheck」的"
+                            "离线输出物工作簿——"
                             "正式需求页（27 列口径，以实际表头为准）或工作簿末尾「临时改写」"
                             "sheet（42 列，以实际表头为准、不套 27 列；用户发单条临时改写"
                             "需求时用它，不查正式表存量、不单独建文件）；新行与已有内容"
@@ -1414,8 +1425,6 @@ def create_app(
                 # 有界工具循环：模型可反复调用 lark-cli/技能文件/脚本完成真实
                 # 查表-改写-写入-回读，直到给出不含工具调用的最终表格汇报
                 skill_dir = _ssr_skill_dir(project_dir)
-                # 离线表格数据区：<仓库根>/data/offline_io/（project_dir 即仓库根）
-                offline_dir = project_dir / "data" / _SSR_OFFLINE_IO_DIRNAME
                 final_content = ""
                 lark_write_count = 0
                 empty_nudges = 0
