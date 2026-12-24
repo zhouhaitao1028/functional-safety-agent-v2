@@ -1038,6 +1038,9 @@ def create_app(
                     "（共 6 个 xlsx，含 ConfigCheck-1111 输出物），"
                     "用户问文件在哪时直接给这个路径；"
                     "改写汇报 md 文件在对应项目目录的 ssr_outputs 子目录下。"
+                    "网页控制台 = 在本机项目目录运行 python run.py web，"
+                    "然后浏览器打开 http://127.0.0.1:8000（部署时换成服务器地址），"
+                    "用户问控制台怎么开时直接这样回答。"
                     f"当前时间：{datetime.now():%Y-%m-%d %H:%M}，"
                     "用户问日期/星期/时间直接按它回答，不要猜。\n"
                     "你有一个 run_python 工具（本机 Python，可访问公网）："
@@ -1045,6 +1048,9 @@ def create_app(
                     "（免费无需 key）：geocoding-api.open-meteo.com/v1/search?name=城市"
                     " 查经纬度，再请求 api.open-meteo.com/v1/forecast 取 current 数据；"
                     "基础查询最多调用 2 次，拿到结果就停止调用、组织成口语回答。"
+                    "除此之外的任何问题（软件用法、文档、路径、任务状态、知识问答）"
+                    "直接用文字回答：禁止调用工具、禁止读文件、禁止探测端口，"
+                    "绝不把工具调用语法当成回复内容输出。"
                 ),
             },
         ]
@@ -1098,7 +1104,28 @@ def create_app(
                             "content": str(result)[:8000],
                         }
                     )
-            if not str(reply.get("content") or "").strip():
+            # 兜底：内容为空，或模型把工具调用语法当文本吐出（DSML/invoke 标记），
+            # 都强制其重新生成纯文本回答
+            def _has_tool_markup(text: str) -> bool:
+                return bool(
+                    re.search(
+                        r"DSML|invoke\s+name=|<\|?tool|<\|?function|parameter\s+name=",
+                        text or "",
+                    )
+                )
+
+            if not str(reply.get("content") or "").strip() or _has_tool_markup(
+                str(reply.get("content") or "")
+            ):
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "请直接用自然语言回答我刚才的问题："
+                            "不要调用工具，不要输出任何工具调用语法或标记。"
+                        ),
+                    }
+                )
                 reply = await run_in_threadpool(client.complete, messages, [])
         except FunctionalSafetyError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
