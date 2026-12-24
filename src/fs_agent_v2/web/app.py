@@ -413,7 +413,7 @@ _SSR_TOOL_DEFINITIONS = [
                 "properties": {
                     "path": {
                         "type": "string",
-                        "description": "技能包内相对路径，如 references/ssr_rewrite_rules.md",
+                        "description": "技能包内相对路径，如 references/01_改写总纲_流程与红线.md",
                     },
                     "offset": {"type": "integer", "description": "起始行号（从1开始，默认1）"},
                     "limit": {"type": "integer", "description": "读取行数（默认800，最大2000）"},
@@ -1360,20 +1360,23 @@ def create_app(
                             "（2026-12-09 起禁止使用任何在线表格，含在线示例文档等）。"
                             "严格按以下技能规范执行完整闭环"
                             "（读规范→查上游TSR→改写→写离线表格→回读校验→表格汇报）：\n"
-                            "1) 先用 read_skill_file 分片完整阅读 "
-                            "references/ssr_rewrite_rules.md（动手前必读）与 "
-                            "scripts/00_脚本说明.md；\n"
+                            "1) 先用 read_skill_file 分片完整阅读 references/ 下 6 份规范"
+                            "（01_改写总纲_流程与红线 / 02_字段与标签池_27列定稿 / "
+                            "03_改写检查清单_判据与示例 / 04_四页逻辑档案_逐页差异 / "
+                            "05_写入校验_安全状态规则 / 06_准入门槛_台账与排障.md，"
+                            "动手前必读）与 scripts/00_脚本说明.md；\n"
                             "2) 上游定位与信号查询全部离线：用 run_python（openpyxl/"
                             "pandas，工作目录=data/offline_io/）从《L2域控系统技术安全"
                             "需求TSR_V1.0.xlsx》按 TSR ID 提取 desc、safe_state、PDU、"
                             "功能打勾列、ASIL、FDTI/FHTI/FRTI、变更记录（变更后值为准）；"
                             "信号→PDU 归属查《软件组件接口收发总览表_PIE210_PIE400.xlsx》"
                             "信号Mapping 列；FSR 对照用《1.0_3.0架构平台_L2功能安全_FSR汇总"
-                            "V1.9R2.1-20261102.xlsx》。注意：5 个离线表格就在当前工作目录，"
+                            "V1.9R2.1-20261102.xlsx》。注意：6 个离线表格（含标签池.xlsx，"
+                            "I/J 下拉值与缩略语池均查它）就在当前工作目录，"
                             "os.listdir('.') 可见；SKILL.md 提到的 ~/.aily/workspace/"
                             "offline_io 是原作者机器的路径，本机不存在，不要去任何其他"
                             "目录（含用户主目录）搜索表格，直接用相对路径即可；\n"
-                            "3) 准入门限（TSR 17 项 + SSR 撰写 6 项）不过不硬改，退回或标黄"
+                            "3) 准入门限（TSR 18 项 + SSR 撰写 6 项）不过不硬改，退回或标黄"
                             "写疑问；\n"
                             "4) 落位：按 TSR ID 前缀与打勾列定页/系列/编号（查输出物 A 列"
                             "避撞号）；I=章节-新、J=标题-新 按附录F 信号映射与故障语义归类"
