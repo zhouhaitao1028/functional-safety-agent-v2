@@ -505,6 +505,12 @@ class FeishuBot:
         if result.get("state") not in ("executing", "completed"):
             self.reply_text(message_id, result.get("message", "任务启动失败。"))
             return
+        # 即时回执：SSR 全流程要 1-3 分钟，先让用户知道任务已启动
+        self.reply_text(
+            message_id,
+            "收到，SSR 改写已启动（读规范 → 查上游原文 → 改写 → 写入表格 → "
+            "回读校验），完成后把汇报和改写结果文件发你，预计 1-3 分钟。",
+        )
         final = self.backend.wait_completion(project_id, baseline)
         self._deliver(chat_id, message_id, project_id, final)
 
