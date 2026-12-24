@@ -107,7 +107,7 @@ class WorkflowRunRequest(BaseModel):
 
 
 class QuickTaskRunRequest(BaseModel):
-    request: str = Field(default="生成软件接口总览表", max_length=2000)
+    request: str = Field(default="生成软件接口总览表", max_length=20000)
     # 路径可选：为空时由「消息文本提取 > 工作记忆」智能解析链补齐
     input_path: str = ""
     secondary_input_path: str = ""
@@ -1449,7 +1449,9 @@ def create_app(
                             "（G/H 为遗留置灰列不写）；组装 L 列四层结构/条件判断式/ACC_51 "
                             "引用式判据、M 列安全状态（附录E）；Y~AB 四列完全追溯上游原文；\n"
                             "5) 写入：用 run_python(openpyxl) 写名称含「ConfigCheck」的"
-                            "离线输出物工作簿——"
+                            "离线输出物工作簿——写「临时改写」sheet 前先按 TSR ID/"
+                            "SSR ID 扫一遍：已有同条目行则原地更新该行（行号不变）"
+                            "并在汇报注明「更新第 X 行」，不重复新增——"
                             "正式需求页（27 列口径，以实际表头为准）或工作簿末尾「临时改写」"
                             "sheet（42 列，以实际表头为准、不套 27 列；用户发单条临时改写"
                             "需求时用它，不查正式表存量、不单独建文件）；新行与已有内容"

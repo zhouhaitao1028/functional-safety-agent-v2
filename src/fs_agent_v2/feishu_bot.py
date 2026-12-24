@@ -327,8 +327,13 @@ class FeishuBot:
             import traceback
 
             print("[bot] 处理异常:", traceback.format_exc(), flush=True)
+            brief = str(exc)[:160]
+            if "ConnectionError" in type(exc).__name__ or "Connection" in brief:
+                text = "服务暂时不可用（可能正在重启），请一分钟后再发一次。"
+            else:
+                text = f"处理出错：{brief}。可重发一次；持续失败请到网页控制台查看日志。"
             try:
-                self.reply_text(message_id, f"处理出错：{exc}")
+                self.reply_text(message_id, text)
             except Exception:
                 pass
 
