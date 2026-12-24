@@ -1414,8 +1414,8 @@ def create_app(
                 # 有界工具循环：模型可反复调用 lark-cli/技能文件/脚本完成真实
                 # 查表-改写-写入-回读，直到给出不含工具调用的最终表格汇报
                 skill_dir = _ssr_skill_dir(project_dir)
-                # 离线表格数据区：data/offline_io/（与 data/projects 同级）
-                offline_dir = project_dir.parent.parent / _SSR_OFFLINE_IO_DIRNAME
+                # 离线表格数据区：<仓库根>/data/offline_io/（project_dir 即仓库根）
+                offline_dir = project_dir / "data" / _SSR_OFFLINE_IO_DIRNAME
                 final_content = ""
                 lark_write_count = 0
                 empty_nudges = 0
@@ -1558,15 +1558,25 @@ def create_app(
                 "software_interface",
                 {
                     **_prior_value,
-                    "state": "completed",
+                    "state": "failed" if _failed else "completed",
                     "last_task": "ssr_requirement_rewrite",
                     "last_overview": str(artifact_path),
                 },
             )
-            message = (
-                "SSR 改写已完成，交付汇报如下（含每条 TSR→SSR 映射、写入行号、"
-                "需求描述摘要、安全状态与处理说明；标黄待确认与存量冲突项已逐条列明）："
+            _failed = any(
+                marker in content
+                for marker in ("未能完成", "未完成写入", "无法读取", "执行失败")
             )
+            if _failed:
+                message = (
+                    "SSR 改写本轮未成功完成，agent 说明如下"
+                    "（是否写入成功以汇报内容为准，勿视为已交付）："
+                )
+            else:
+                message = (
+                    "SSR 改写已完成，交付汇报如下（含每条 TSR→SSR 映射、写入行号、"
+                    "需求描述摘要、安全状态与处理说明；标黄待确认与存量冲突项已逐条列明）："
+                )
             append_flow_message(
                 "assistant",
                 message + "\n\n" + content,
@@ -1586,7 +1596,7 @@ def create_app(
                 project_id,
                 "ssr_rewrite",
                 {
-                    "state": "completed",
+                    "state": "failed" if _failed else "completed",
                     "last_request": request_text,
                     "last_artifact": str(artifact_path),
                 },
