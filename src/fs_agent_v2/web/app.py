@@ -906,6 +906,7 @@ def create_app(
         """LLM 意图路由：供飞书机器人替代关键词规则堆栈判定消息去向。"""
         engine = app.state.engine
         state_line = ""
+        history_block = ""
         if body.project_id:
             try:
                 _state_map = {
@@ -931,6 +932,19 @@ def create_app(
                 )
             except Exception:
                 state_line = "\n[当前项目状态] 任务状态：空闲"
+            try:
+                history = engine.load_messages(body.project_id, limit=8)
+                recent = [
+                    f"{'用户' if row.get('role') == 'user' else '助手'}: "
+                    f"{str(row.get('content') or '')[:300]}"
+                    for row in history[-6:]
+                    if row.get("role") in ("user", "assistant")
+                    and str(row.get("content") or "").strip()
+                ]
+                if recent:
+                    history_block = "\n[最近对话]\n" + "\n".join(recent) + "\n"
+            except Exception:
+                history_block = ""
         valid = {
             "chat",
             "status",
@@ -957,14 +971,17 @@ def create_app(
                             "项目状态信息用中文简短回答；若用户问的是刚完成任务的"
                             "具体细节（写了哪一行/用了什么方法/skill），改用 chat"
                             " 基于对话历史回答。\n"
-                            "- ssr_rewrite：要求 TSR 改写 SSR，且消息里含 TSR ID"
-                            "（形如 TSR_ 开头的编号，只有 ID 没有原文也算）或 TSR"
-                            " 原文/desc/ASIL/安全状态等字段。agent 会从本地离线 TSR"
-                            " 表按 ID 提取原文，用户无需补充。reply 留空。\n"
+                            "- ssr_rewrite：要求 TSR 改写 SSR，且当前消息或最近对话"
+                            "里能明确对应到 TSR ID（形如 TSR_ 开头的编号，只有 ID"
+                            " 没有原文也算）或 TSR 原文/desc/ASIL/安全状态等字段。"
+                            "用户用「它/刚才那条/就是这条」指代上文且上文有明确"
+                            " TSR ID 时也判这个意图（任务执行端能看到完整历史）。"
+                            "agent 会从本地离线 TSR 表按 ID 提取原文，用户无需补充。"
+                            "reply 留空。\n"
                             "- ssr_need_input：用户想启动 SSR 改写（提到改写/SSR）"
-                            "但既没给任何 TSR ID 也没给原文。reply 用一句自然的"
-                            "中文请对方粘贴 TSR 原文或 TSR ID 批次，口语化、"
-                            "不要模板腔。\n"
+                            "但当前消息和最近对话里都找不到任何 TSR ID 或原文。"
+                            "reply 用一句自然的中文请对方粘贴 TSR 原文或 TSR ID"
+                            " 批次，口语化、不要模板腔。\n"
                             "- interface_generation：要求生成接口总览表。reply 留空。\n"
                             "- compare：要求新旧总览表对比。reply 留空。\n"
                             "只输出一行 JSON：{\"intent\":\"...\",\"reply\":\"...\"}，"
@@ -972,7 +989,7 @@ def create_app(
                             + state_line
                         ),
                     },
-                    {"role": "user", "content": body.text[:4000]},
+                    {"role": "user", "content": history_block + "用户最新消息：" + body.text[:4000]},
                 ],
                 [],
             )
@@ -1311,11 +1328,23 @@ def create_app(
                     "message": "已答复。",
                 }
             # 短输入且无 TSR 结构特征（ID 模式或 desc 字段）一律引导，防止
-            # 「TSR 改写为 SSR」这类只提关键词的触发语被当成改写内容硬生成
+            # 「TSR 改写为 SSR」这类只提关键词的触发语被当成改写内容硬生成；
+            # 但若最近对话里已出现明确 TSR ID，视为指代上文，放行给执行端
             has_tsr_structure = bool(
                 re.search(r"(?i)\bTSR_[A-Za-z0-9_]+_\d", request_text)
                 or re.search(r"(?i)\bdesc\s*[：:]", request_text)
             )
+            if not has_tsr_structure:
+                try:
+                    recent_text = "\n".join(
+                        str(row.get("content") or "")
+                        for row in engine.load_messages(project_id, limit=6)
+                    )
+                    has_tsr_structure = bool(
+                        re.search(r"TSR_[A-Za-z0-9]+_[A-Za-z0-9_]+_\d+", recent_text)
+                    )
+                except Exception:
+                    pass
             if len(request_text) < 20 and not has_tsr_structure:
                 message = (
                     "还没收到可改写的内容。请粘贴 TSR 原文（含 desc、安全状态、"
