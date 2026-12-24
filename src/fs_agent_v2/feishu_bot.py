@@ -85,6 +85,19 @@ class BackendClient:
         _save_bindings(bindings)
         return project_id
 
+    def new_conversation(self, chat_id: str) -> str:
+        """「新对话」命令：建一个全新项目并改绑，旧项目记录保留在磁盘。"""
+        bindings = _load_bindings()
+        title = f"飞书会话-{chat_id[:10]}-{time.strftime('%m%d%H%M')}"
+        response = self.session.post(
+            f"{BASE_URL}/api/projects", json={"project_id": "", "title": title}
+        )
+        response.raise_for_status()
+        project_id = response.json()["project_id"]
+        bindings[chat_id] = project_id
+        _save_bindings(bindings)
+        return project_id
+
     def upload(self, project_id: str, filename: str, payload: bytes) -> str:
         response = self.session.post(
             f"{BASE_URL}/api/projects/{project_id}/uploads",
@@ -348,6 +361,14 @@ class FeishuBot:
         ):
             self.reply_text(message_id, HELP_TEXT)
             return
+        if stripped in ("新对话", "开新对话", "新会话", "重新开始", "重置会话"):
+            new_id = self.backend.new_conversation(chat_id)
+            self.reply_text(
+                message_id,
+                f"好，新对话已开启。之前会话的任务记录还保留着，这边从零开始："
+                f"直接发 TSR ID、接口包或随便聊都行。",
+            )
+            return
         project_id = self.backend.ensure_project(chat_id)
         memory = self.backend.working_memory(project_id)
         if stripped in ("状态", "任务状态", "当前状态", "进度", "任务进度", "查询状态"):
@@ -581,6 +602,7 @@ HELP_TEXT = (
     "4. 发「状态」→ 查看当前任务进度与最近产物\n"
     "5. 发「SSR改写」+ TSR 原文或批次 → 按 ssr-requirement-rewrite 规范改写为"
     "SSR 需求描述，回传改写方案\n"
+    "6. 发「新对话」→ 开启全新会话（上下文清零，旧任务记录保留可查）\n"
     "复杂任务（Manager 规划、追溯确认、对比分析）请使用网页控制台。"
 )
 
