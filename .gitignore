@@ -8,9 +8,6 @@ build/
 .venv/
 node_modules/
 frontend/dist/
-data/projects/
-data/knowledge/
-data/wiki/
 tests/_tmp/
 *.log
 .env
@@ -19,10 +16,10 @@ tests/_tmp/
 config/local/
 .idea/
 .trae/
-data/*
-!data/offline_io/
+# data/ 全部为运行时产物（state/bot/cache），不入库
+data/
+# 业务输入（离线 Excel 数据区）版本化，临时锁文件除外
+inputs/offline_io/~$*.xlsx
 # Web console build output is committed so `python run.py web` works after clone
 !src/fs_agent_v2/web/static/dist/
 !src/fs_agent_v2/web/static/dist/**
-
-data/offline_io/~$*.xlsx

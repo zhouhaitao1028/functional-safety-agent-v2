@@ -20,7 +20,7 @@ class KnowledgeService:
         config = self._load_config(project_root)
         retrieval = config.get("retrieval", {})
         self.index = KnowledgeIndex(
-            index_path or project_root / "data" / "knowledge" / "knowledge.db",
+            index_path or project_root / "data" / "state" / "knowledge" / "knowledge.db",
             self._embedding_provider(config),
             float(retrieval.get("lexical_weight", 0.6)),
             float(retrieval.get("vector_weight", 0.4)),

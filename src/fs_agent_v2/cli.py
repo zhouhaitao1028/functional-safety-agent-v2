@@ -211,7 +211,7 @@ def build_parser() -> argparse.ArgumentParser:
     knowledge_graph.add_argument("--depth", type=int, default=1)
 
     wiki = sub.add_parser("wiki-build", help="build a static human-readable knowledge Wiki")
-    wiki.add_argument("--output", type=Path, default=Path("data/wiki"))
+    wiki.add_argument("--output", type=Path, default=Path("data/state/wiki"))
     return parser
 
 

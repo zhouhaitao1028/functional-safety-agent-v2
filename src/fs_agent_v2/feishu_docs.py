@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DOWNLOAD_DIR = PROJECT_ROOT / "data" / "feishu_downloads"
+DOWNLOAD_DIR = PROJECT_ROOT / "data" / "cache" / "feishu_downloads"
 
 DOC_LINK_PATTERN = re.compile(
     r"https?://[A-Za-z0-9.-]*(?:feishu\.cn|larkoffice\.com|larksuite\.com)"

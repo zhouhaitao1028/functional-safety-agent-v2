@@ -215,9 +215,9 @@ def create_app(
     stage_catalog = StageCatalog(project_dir)
 
     # RAG 知识库（公司模板文档引用层的元数据 + Wiki 页服务）
-    knowledge_db = project_dir / "data" / "knowledge" / "knowledge.db"
+    knowledge_db = project_dir / "data" / "state" / "knowledge" / "knowledge.db"
     rag_index = KnowledgeIndex(knowledge_db) if knowledge_db.is_file() else None
-    wiki_dir = project_dir / "data" / "wiki"
+    wiki_dir = project_dir / "data" / "state" / "wiki"
 
     # Wiki 静态挂载：页面内相对链接（目录页 ↔ 文档页）在同级路径下自然解析，
     # 不会落入 /api/... 的 SPA fallback 404。目录尚未构建时不挂载，走下面的按需路由。
@@ -563,7 +563,7 @@ def create_app(
                     "总览表、新旧总览表对比、SSR 需求改写、任务进度查询），"
                     "不要每次都罗列功能清单，不要用编号清单腔。"
                     f"改写产物所在的离线表格固定存放在本机 "
-                    f"{project_dir / 'data' / 'offline_io'} 目录"
+                    f"{project_dir / 'inputs' / 'offline_io'} 目录"
                     "（共 6 个 xlsx，含 ConfigCheck-1111 输出物），"
                     "用户问文件在哪时直接给这个路径；"
                     "改写汇报 md 文件在对应项目目录的 ssr_outputs 子目录下。"
@@ -597,7 +597,7 @@ def create_app(
         messages.append({"role": "user", "content": body.message})
         try:
             # 基础能力小工具循环（最多 3 轮）：仅 run_python，供天气等实时查询
-            _chat_dir = project_dir / "data" / _SSR_OFFLINE_IO_DIRNAME
+            _chat_dir = project_dir / "inputs" / _SSR_OFFLINE_IO_DIRNAME
             _chat_skill = _ssr_skill_dir(project_dir)
             reply: dict = {}
             for _ in range(3):

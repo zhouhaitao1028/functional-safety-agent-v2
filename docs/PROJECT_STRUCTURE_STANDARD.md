@@ -2,8 +2,8 @@
 
 日期：2026-12-28　版本：0.7.0
 
-> 进度（2026-12-28）：**P0、P1 已全部完成**（含 skill 按 11 个 stage 目录嵌套归档）。
-> 剩余为 P2 中期重构（app.py 继续瘦身、编排层去特例、数据目录治理、CI/锁文件等）。
+> 进度（2026-12-28）：**P0、P1 已全部完成**（含 skill 按 11 个 stage 目录嵌套归档、data/ 分层治理与 offline_io 迁出 inputs/）。
+> 剩余为 P2 中期重构（app.py 继续瘦身、编排层去特例、CI/锁文件等）。
 
 ## 一、现状评估
 
@@ -64,10 +64,19 @@ functional-safety-agent-v2/
 │   └── test_*.py
 ├── scripts/                    # 运维脚本
 ├── docs/                       # 全部文档（.trae/documents 已迁入）
-└── data/                       # 【gitignore 全目录，按需反排除】
-    ├── projects/               # 运行时工作区（不入库）
-    ├── offline_io/             # 业务输入 Excel（当前强制入库，见 §三-P2）
-    └── ...
+├── inputs/                     # 【已落地】业务输入（版本化）
+│   └── offline_io/             #   离线 Excel 数据区（从 data/ 迁出，git mv 保留历史）
+└── data/                       # 【已落地】全部 gitignore，按生命周期分三层
+    ├── state/                  # 运行时状态（删了可重建，但丢历史）
+    │   ├── knowledge/          #   knowledge.db 索引
+    │   ├── projects/           #   项目工作区
+    │   └── wiki/               #   wiki 渲染缓存
+    ├── bot/                    # 飞书机器人运行文件
+    │   ├── bindings.json
+    │   └── logs/
+    └── cache/                  # 纯缓存（随时可删）
+        ├── feishu_downloads/
+        └── pytest/
 ```
 
 ## 三、调整方案（按优先级）
@@ -90,7 +99,7 @@ functional-safety-agent-v2/
 
 8. **app.py 拆分**：按域拆 `web/routes/`（projects / chat / quick_tasks / events / uploads），业务流全部下沉 tasks/ 与 service 层，app.py 瘦身为装配层。
 9. **编排层去特例分支**：dynamic_engine/workplan/workflow_runtime 里按 agent.id 的 switch 改为在 agent json 上声明能力位（如 `"capabilities": ["matrix_filtered_generation"]`），引擎按能力位分支。
-10. **数据目录治理**：`data/` 全目录 gitignore，仅 `data/offline_io/` 反排除（业务输入确需版本化时）；或把 offline_io 迁到 `assets/offline_io/` 与模板同级，data/ 纯运行时。需要团队先确认业务 Excel 的版本化诉求。
+10. **数据目录治理** ✅ 已完成（2026-12-28）：`data/` 全目录 gitignore 并分三层——`state/`（knowledge.db、projects、wiki，可重建但丢历史）、`bot/`（bindings + logs）、`cache/`（feishu_downloads、pytest）；`data/offline_io/` 已 `git mv` 到 `inputs/offline_io/`（保留历史），版本化输入统一到 `inputs/` 与 `knowledge_assets/` 同级；清除了 6 个历史 demo/parity 测试残留目录。
 11. **两套 skill 体系统一**：StageCatalog 的环节 skill 与 AgentRegistry 的 agent skill 明确边界（环节链 = 流程知识，agent skill = 执行能力），文档写清各自挂载规则，长期可考虑合并挂载入口。
 12. **工程化补齐**：GitHub Actions（或内部 CI）跑 pytest + ruff；uv.lock 或 requirements 锁版本；前端 dist 从仓库剔除（部署时构建），或保留但写入贡献规范说明原因。
 

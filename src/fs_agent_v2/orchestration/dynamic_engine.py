@@ -30,7 +30,7 @@ class DynamicWorkEngine:
         self.schemas = SchemaRegistry(root / "schemas")
         self.knowledge = KnowledgeRepository(root / "knowledge")
         self.knowledge_service = KnowledgeService(root, knowledge_index_path)
-        projects_path = project_root or root / "data" / "projects"
+        projects_path = project_root or root / "data" / "state" / "projects"
         self.projects = ProjectStore(projects_path)
         self.execution = ExecutionStore(projects_path / ".workflow.sqlite3")
         self.asil = AsilCalculator(root / "knowledge" / "rules" / "asil_matrix.json")

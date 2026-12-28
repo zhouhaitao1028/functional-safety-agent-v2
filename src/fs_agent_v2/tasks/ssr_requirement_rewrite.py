@@ -119,7 +119,7 @@ TOOL_DEFINITIONS = [
             "name": "run_python",
             "description": (
                 "执行一段 Python 代码（离线模式核心工具），工作目录为数据区 "
-                "data/offline_io/（离线 xlsx 数据区：上游 TSR、输出物工作簿、"
+                "inputs/offline_io/（离线 xlsx 数据区：上游 TSR、输出物工作簿、"
                 "接口收发总览表等，以实际文件为准）。可用 openpyxl/pandas 查上游 "
                 "TSR 字段、查信号映射、读写输出物表格、回读校验。print 输出会作为"
                 "结果返回。"
@@ -291,7 +291,7 @@ def run(context: TaskContext) -> dict:
     # 输入文件：显式路径 > 消息文本里出现的本地路径。
     # xlsx 视为「用户自己的 SSR 工作簿」→ 拷进数据区作为本次写入目标；
     # docx/txt/md 等读出文本内容拼进请求当改写原材料
-    offline_dir = project_dir / "data" / OFFLINE_IO_DIRNAME
+    offline_dir = project_dir / "inputs" / OFFLINE_IO_DIRNAME
     supplied_path = clean_input_path(context.input_path or "")
     if not supplied_path:
         extracted = extract_paths_from_text(context.request)
@@ -452,7 +452,7 @@ def run(context: TaskContext) -> dict:
             for row in conversation
         )
         client = deepseek_client(engine, definition["agent_id"], context.model)
-        # 离线表格数据区：<仓库根>/data/offline_io/（project_dir 即仓库根）
+        # 离线表格数据区：<仓库根>/inputs/offline_io/（project_dir 即仓库根）
         inventory = _offline_inventory(offline_dir)
         messages = [
             {
@@ -469,7 +469,7 @@ def run(context: TaskContext) -> dict:
                     "05_写入校验_安全状态规则 / 06_准入门槛_台账与排障.md，"
                     "动手前必读）与 scripts/00_脚本说明.md；\n"
                     "2) 上游定位与信号查询全部离线：用 run_python（openpyxl/"
-                    "pandas，工作目录=data/offline_io/，os.listdir('.') 可见"
+                    "pandas，工作目录=inputs/offline_io/，os.listdir('.') 可见"
                     "实际文件）。当前数据区实际文件清单：" + inventory + "。\n"
                     "按文件名对号入座（以实际文件为准，不要假设其他版本号的"
                     "文件名）：名称含「TSR」的是上游表，按 TSR ID 提取 desc、"

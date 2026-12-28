@@ -22,7 +22,7 @@ class StageEngine:
         )
         self.schemas = SchemaRegistry(root / "schemas")
         self.knowledge = KnowledgeRepository(root / "knowledge")
-        self.projects = ProjectStore(project_root or root / "data" / "projects")
+        self.projects = ProjectStore(project_root or root / "data" / "state" / "projects")
         self.asil = AsilCalculator(root / "knowledge" / "rules" / "asil_matrix.json")
         self.fta = FaultTreeCalculator()
         self.traceability = TraceabilityValidator()

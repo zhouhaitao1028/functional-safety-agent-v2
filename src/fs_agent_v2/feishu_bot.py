@@ -24,8 +24,8 @@ from fs_agent_v2.feishu_docs import DOC_LINK_PATTERN, fetch_url
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 BASE_URL = os.environ.get("BOT_BASE_URL", "http://127.0.0.1:8000")
-BINDINGS_PATH = PROJECT_ROOT / "data" / "feishu_bindings.json"
-DOWNLOAD_DIR = PROJECT_ROOT / "data" / "feishu_downloads"
+BINDINGS_PATH = PROJECT_ROOT / "data" / "bot" / "bindings.json"
+DOWNLOAD_DIR = PROJECT_ROOT / "data" / "cache" / "feishu_downloads"
 POLL_INTERVAL = 3.0
 POLL_TIMEOUT = 900.0
 TERMINAL_STATES = {"completed", "failed", "needs_input", "answered", "needs_clarification"}
