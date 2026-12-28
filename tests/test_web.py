@@ -10,15 +10,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 from fs_agent_v2.web import create_app  # noqa: E402
 from fs_agent_v2.errors import ContractError  # noqa: E402
-from fs_agent_v2.web.app import (  # noqa: E402
+from fs_agent_v2.tasks import load_quick_tasks  # noqa: E402
+from fs_agent_v2.tasks.common import (  # noqa: E402
     DEEPSEEK_MODELS,
-    QUICK_TASKS,
-    SoftwareInterfacePlanRequest,
-    _explicit_modification_time_rule,
-    _infer_input_type,
-    _ordered_interface_overviews,
-    _software_interface_workplan,
+    explicit_modification_time_rule,
+    ordered_interface_overviews,
 )
+from fs_agent_v2.tasks.interface_generation import (  # noqa: E402
+    SoftwareInterfacePlanRequest,
+    software_interface_workplan,
+)
+from fs_agent_v2.web.app import _infer_input_type  # noqa: E402
+
+QUICK_TASKS = load_quick_tasks(ROOT / "config" / "tasks" / "quick_tasks.json")
 
 
 class WebApiTest(unittest.TestCase):
@@ -268,25 +272,25 @@ class WebApiTest(unittest.TestCase):
         second.write_bytes(b"second")
         os.utime(first, (100, 100))
         os.utime(second, (200, 200))
-        newer, older = _ordered_interface_overviews(
+        newer, older = ordered_interface_overviews(
             str(first), str(second), "modification_time"
         )
         self.assertEqual(second.resolve(), Path(newer))
         self.assertEqual(first.resolve(), Path(older))
         self.assertTrue(
-            _explicit_modification_time_rule("哪个时间更接近现在就是哪个")
+            explicit_modification_time_rule("哪个时间更接近现在就是哪个")
         )
-        self.assertFalse(_explicit_modification_time_rule("比较两个版本"))
+        self.assertFalse(explicit_modification_time_rule("比较两个版本"))
 
     def test_deterministic_interface_template_builds_strict_generation_and_compare_plans(self):
-        generation = _software_interface_workplan(
+        generation = software_interface_workplan(
             SoftwareInterfacePlanRequest(
                 operation="generate_overview",
                 primary_path="input-package.zip",
                 engine="fast",
             )
         )
-        compare = _software_interface_workplan(
+        compare = software_interface_workplan(
             SoftwareInterfacePlanRequest(
                 operation="compare_overviews",
                 primary_path="new.xlsx",
@@ -312,8 +316,8 @@ class WebApiTest(unittest.TestCase):
             primary_path="input-package.zip",
             engine="fast",
         )
-        first = _software_interface_workplan(body, run_key="first123")
-        second = _software_interface_workplan(body, run_key="second456")
+        first = software_interface_workplan(body, run_key="first123")
+        second = software_interface_workplan(body, run_key="second456")
         first_item = first["work_items"][0]
         second_item = second["work_items"][0]
 

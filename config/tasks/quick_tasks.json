@@ -1,0 +1,26 @@
+{
+  "interface_generation": {
+    "id": "interface_generation",
+    "title": "软件接口任务",
+    "description": "理解生成、对比或分析意图，再由确定性工具执行并校验。",
+    "agent_id": "software_interface_engineer",
+    "input_label": "软件接口包路径",
+    "input_type": "software_interface_package",
+    "plan_approval": "automatic",
+    "result_approval": "human",
+    "executor": "interface_generation",
+    "channel": "software_interface"
+  },
+  "ssr_requirement_rewrite": {
+    "id": "ssr_requirement_rewrite",
+    "title": "SSR需求描述改写",
+    "description": "按 ssr-requirement-rewrite 规范把上游 TSR 逐条改写为合规 SSR 需求描述，输出列值规划、准入自评与待确认清单。",
+    "agent_id": "ssr_requirement_rewrite_engineer",
+    "input_label": "TSR 批次或原文",
+    "input_type": "text",
+    "plan_approval": "automatic",
+    "result_approval": "human",
+    "executor": "ssr_requirement_rewrite",
+    "channel": "ssr_rewrite"
+  }
+}
