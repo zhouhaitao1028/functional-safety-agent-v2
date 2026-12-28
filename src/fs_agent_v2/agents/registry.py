@@ -124,10 +124,28 @@ class AgentRegistry:
         source = environ if environ is not None else os.environ
         api = agent.api
         local = self._local_api_values(agent_id)
-        provider = source.get(api.provider_env) or local.get("provider") or api.default_provider
-        base_url = source.get(api.base_url_env) or local.get("base_url", "")
-        api_key = source.get(api.api_key_env) or local.get("api_key", "")
-        model = source.get(api.model_env) or local.get("model") or api.default_model
+        provider = (
+            source.get(api.provider_env)
+            or source.get("FS_AGENT_DEFAULT_PROVIDER")
+            or local.get("provider")
+            or api.default_provider
+        )
+        base_url = (
+            source.get(api.base_url_env)
+            or source.get("FS_AGENT_DEFAULT_BASE_URL")
+            or local.get("base_url", "")
+        )
+        api_key = (
+            source.get(api.api_key_env)
+            or source.get("FS_AGENT_DEFAULT_API_KEY")
+            or local.get("api_key", "")
+        )
+        model = (
+            source.get(api.model_env)
+            or source.get("FS_AGENT_DEFAULT_MODEL")
+            or local.get("model")
+            or api.default_model
+        )
         missing = []
         if not model:
             missing.append(api.model_env)
@@ -156,17 +174,20 @@ class AgentRegistry:
         api = agent.api
         local = self._local_api_values(agent_id)
         fields = {
-            "provider": (api.provider_env, "provider", api.default_provider),
-            "base_url": (api.base_url_env, "base_url", ""),
-            "api_key": (api.api_key_env, "api_key", ""),
-            "model": (api.model_env, "model", api.default_model),
+            "provider": (api.provider_env, "FS_AGENT_DEFAULT_PROVIDER", "provider", api.default_provider),
+            "base_url": (api.base_url_env, "FS_AGENT_DEFAULT_BASE_URL", "base_url", ""),
+            "api_key": (api.api_key_env, "FS_AGENT_DEFAULT_API_KEY", "api_key", ""),
+            "model": (api.model_env, "FS_AGENT_DEFAULT_MODEL", "model", api.default_model),
         }
         configured = {}
         value_sources = {}
-        for field, (env_name, local_name, default) in fields.items():
+        for field, (env_name, default_env, local_name, default) in fields.items():
             if source.get(env_name):
                 configured[field] = True
                 value_sources[field] = "environment"
+            elif source.get(default_env):
+                configured[field] = True
+                value_sources[field] = "environment (FS_AGENT_DEFAULT_*)"
             elif local.get(local_name):
                 configured[field] = True
                 value_sources[field] = "config/local/model_runtime.json"

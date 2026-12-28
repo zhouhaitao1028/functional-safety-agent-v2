@@ -6,7 +6,6 @@ from zipfile import ZipFile
 import hashlib
 import json
 import os
-import sys
 import unittest
 from unittest.mock import patch
 
@@ -14,7 +13,6 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
 
 from fs_agent_v2.agents import AgentRegistry  # noqa: E402
 from fs_agent_v2.interface_tools import (  # noqa: E402

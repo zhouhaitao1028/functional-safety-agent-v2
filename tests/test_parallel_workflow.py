@@ -6,13 +6,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import json
-import sys
 import threading
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
 
 from fs_agent_v2.errors import ContractError  # noqa: E402
 from fs_agent_v2.orchestration import DynamicWorkEngine, WorkflowRuntime  # noqa: E402

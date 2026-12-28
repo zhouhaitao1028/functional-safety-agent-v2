@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
 
 from fs_agent_v2.errors import ContractError  # noqa: E402
 from fs_agent_v2.model_contracts import (  # noqa: E402
