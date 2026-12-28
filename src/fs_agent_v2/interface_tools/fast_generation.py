@@ -382,6 +382,15 @@ class FastInterfaceOverviewGenerator:
                     _ordered_add(receivers[item.name], item.component)
         kept: list[_ModuleRow] = []
         seen: set[tuple[str, str, str, str]] = set()
+        # V261204「||」行补回口径（对齐 cross_application_flow
+        # ._append_unmapped_mapping_rows）：只补「同一信号尚无真实
+        # Mapping 行」且组件映射非未匹配的行——已有真实映射行的
+        # 信号不重复补，避免同一信号出现两条
+        real_mapped = {
+            (it.name, it.direction, it.component)
+            for it in rows
+            if it.mapping and it.mapping != "||"
+        }
         for item in rows:
             if item.direction == "Input" and item.name in senders:
                 item.relation = senders[item.name] + "→" + item.component
@@ -401,6 +410,20 @@ class FastInterfaceOverviewGenerator:
             # （col25/23/24 与 col42/40/41）中找到才保留——桌面工具以
             # 矩阵为口径过滤 XLSM 词典行，XLSM 与矩阵数据漂移的陈旧
             # 词条（5 行）与无端口词条（1497 行）都被剔除，零误杀。
+            # V261204 例外：信号Mapping 为「||」且满足补回口径
+            # （有内部收发关系、组件映射非未匹配、同一信号尚无真实
+            # Mapping 行）的信号直接保留，产出行集合与桌面工具一致。
+            if item.mapping == "||":
+                if (
+                    item.relation
+                    and item.swc != "未匹配"
+                    and (item.name, item.direction, item.component) not in real_mapped
+                ):
+                    key = (item.name, item.direction, item.mapping, item.component)
+                    if key not in seen:
+                        seen.add(key)
+                        kept.append(item)
+                continue
             if item.mapping not in matrix_mappings or not item.relation:
                 continue
             key = (item.name, item.direction, item.mapping, item.component)
@@ -568,7 +591,9 @@ class FastInterfaceOverviewGenerator:
                         item.values[3],
                         item.values[13],
                         item.values[7],
-                        "",
+                        # V261204：「||」保留行的 M 列（所属Runnable）填 SWC 名
+                        # （原工具补行时取 MidSheet 的软件SWC 名），普通行留空
+                        (item.swc if item.mapping == "||" else ""),
                         item.mapping,
                     ]
                 )

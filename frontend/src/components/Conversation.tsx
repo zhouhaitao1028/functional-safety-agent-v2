@@ -8,6 +8,7 @@ import { PlanCard } from '@/components/PlanCard'
 import { ResultCard } from '@/components/ResultCard'
 import { Welcome } from '@/components/Welcome'
 import type { ProjectDetail } from '@/hooks/use-console-data'
+import type { StreamProgress } from '@/hooks/use-event-stream'
 import type { ConversationMessage } from '@/lib/types'
 
 interface ConversationProps {
@@ -18,6 +19,7 @@ interface ConversationProps {
   busy: boolean
   optimisticMessage: string
   quickTaskId?: string
+  taskProgress?: StreamProgress | null
   onStarter: (task: 'general' | 'interface_generation' | 'ssr_requirement_rewrite', presetRequest?: string) => void
   onApprovePlan: () => void
   onRunWorkflow: () => void
@@ -25,13 +27,18 @@ interface ConversationProps {
   onRetryRequest: (text: string) => void
 }
 
-// 执行中的过程消息由 ActivityBlock 呈现；completed 仅在它是最新一条时隐藏
-// （由结果卡呈现），历史上的 completed 消息保留为气泡，避免旧任务结果消失
-function isProcessMessage(message: ConversationMessage, isLatest: boolean): boolean {
+// 执行中的过程消息由 ActivityBlock 呈现；completed 仅在它是最新一条、
+// 且结果卡（artifact）真的会渲染时才隐藏——SSR 快任务没有 workplan/artifact，
+// 隐藏了就没人接盘，汇报会凭空消失
+function isProcessMessage(
+  message: ConversationMessage,
+  isLatest: boolean,
+  hasArtifact: boolean,
+): boolean {
   if (message.role !== 'assistant') return false
   const state = message.metadata?.state ?? ''
   if (state === 'executing') return true
-  return state === 'completed' && isLatest
+  return state === 'completed' && isLatest && hasArtifact
 }
 
 export function Conversation({
@@ -42,6 +49,7 @@ export function Conversation({
   busy,
   optimisticMessage,
   quickTaskId,
+  taskProgress,
   onStarter,
   onApprovePlan,
   onRunWorkflow,
@@ -84,7 +92,8 @@ export function Conversation({
   const conversationalAnswer = lastState === 'answered'
 
   const visibleMessages = messages.filter(
-    (message, index) => !isProcessMessage(message, index === messages.length - 1),
+    (message, index) =>
+      !isProcessMessage(message, index === messages.length - 1, Boolean(artifact)),
   )
   const executingMessage = [...messages]
     .reverse()
@@ -178,7 +187,7 @@ export function Conversation({
                   confidence={intent?.confidence}
                   steps={activitySteps}
                 />
-                <TaskProgress active={running} />
+                <TaskProgress active={running} progress={taskProgress} />
               </>
             ) : null}
             {activityDone ? (
@@ -199,7 +208,7 @@ export function Conversation({
                   confidence={intent?.confidence}
                   steps={activitySteps}
                 />
-                <TaskProgress active={running} />
+                <TaskProgress active={running} progress={taskProgress} />
               </>
             ) : null}
             {activityDone ? (

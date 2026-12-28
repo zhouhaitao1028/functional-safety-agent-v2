@@ -63,7 +63,8 @@ export default function App() {
     [projects, activeProjectId],
   )
   const detail = useProjectDetail(activeProjectId, Boolean(activeProjectId)).data ?? null
-  const streamLive = useEventStream(activeProjectId, Boolean(activeProjectId))
+  const stream = useEventStream(activeProjectId, Boolean(activeProjectId))
+  const streamLive = stream.connected
 
   const quickTask = mode.kind === 'quick' ? quickTasks.find((row) => row.id === mode.id) : undefined
 
@@ -90,14 +91,6 @@ export default function App() {
   }, [busy])
   const projectBusy = busy && busyProjectId === activeProjectId
 
-  // quick task 提供默认输入路径且当前为空时自动填充
-  useEffect(() => {
-    if (mode.kind === 'quick' && quickTask?.default_input_path && !inputPath.trim()) {
-      setInputPath(quickTask.default_input_path)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode.kind, quickTask?.id])
-
   // 选中历史项目后沿用计划使用的模型
   useEffect(() => {
     const plannedModel = detail?.workplan?.provenance?.model
@@ -113,6 +106,24 @@ export default function App() {
     if (!activeProjectId || !detail) return
     if (loadedProjectRef.current === activeProjectId) return
     loadedProjectRef.current = activeProjectId
+    // 切项目清掉上一个项目遗留的对比旧表输入框，避免 SSR 等任务下出现无关输入位
+    // （对比任务真缺旧表时，needs_input 自动填入链路会重新打开它）
+    setShowSecondary(false)
+    setSecondaryPath('')
+    // 优先按本项目消息里的任务通道恢复：失败的任务没有 workplan，
+    // 只看计划会把 SSR 项目错恢复成上一次选的任务类型
+    const taskMessage = [...(detail.messages ?? [])]
+      .reverse()
+      .find((row) => row.role === 'assistant' && row.metadata?.channel)
+    const channel = taskMessage?.metadata?.channel
+    if (channel === 'ssr_rewrite') {
+      setMode({ kind: 'quick', id: 'ssr_requirement_rewrite' })
+      return
+    }
+    if (channel === 'software_interface') {
+      setMode({ kind: 'quick', id: 'interface_generation' })
+      return
+    }
     // 尚未生成计划的新项目不做恢复，保留入口（主页任务卡片）选择的任务类型
     if (!detail.workplan) return
     const source = detail.workplan.provenance?.source
@@ -442,6 +453,7 @@ export default function App() {
           busy={projectBusy}
           optimisticMessage={optimisticRequest}
           quickTaskId={mode.kind === 'quick' ? mode.id : undefined}
+          taskProgress={stream.progress}
           onStarter={(task, preset) => {
             setMode(task === 'general' ? { kind: 'general' } : { kind: 'quick', id: task })
             // 追溯类子入口可能携带预置请求模板，项目创建后回填输入框

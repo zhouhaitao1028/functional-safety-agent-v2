@@ -53,9 +53,6 @@ export function Composer({
   const requestPlaceholder = isGeneral
     ? '描述任务目标，文件路径可以直接写在消息里…'
     : quickTask?.description ?? '补充本次任务要求'
-  const inputPlaceholder = isGeneral
-    ? '可选：粘贴或选择本地文件路径'
-    : `可选：粘贴或选择${quickTask?.input_label ?? '输入文件'}路径`
   const modeNote = isGeneral
     ? 'Manager 规划，执行前需要批准'
     : '模型理解意图，确定性工具执行'
@@ -78,7 +75,7 @@ export function Composer({
         throw new Error(payload?.detail ?? `上传失败（HTTP ${response.status}）`)
       }
       onInputPathChange(payload.path)
-      toast.success(`已添加「${payload.name}」，路径已自动填入`)
+      toast.success(`已上传「${payload.name}」，发送任务时自动作为输入文件`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : '文件上传失败')
     } finally {
@@ -171,18 +168,28 @@ export function Composer({
               <Plus className="h-4 w-4" />
             </button>
           ) : null}
-          <Input
-            aria-label="输入文件或目录"
-            value={inputPath}
-            placeholder={inputPlaceholder}
-            className="h-8 rounded-full border-0 bg-muted/60 px-3.5 text-xs shadow-none focus-visible:ring-1"
-            onFocus={() => {
-              if (!isGeneral && quickTask?.default_input_path && !inputPath.trim()) {
-                onInputPathChange(quickTask.default_input_path)
-              }
-            }}
-            onChange={(event) => onInputPathChange(event.target.value)}
-          />
+          {inputPath ? (
+            <span
+              className={cn(
+                'flex h-8 min-w-0 items-center gap-1.5 rounded-full border bg-muted/60',
+                'pl-2.5 pr-1 text-xs text-muted-foreground',
+              )}
+            >
+              <Paperclip className="h-3 w-3 shrink-0" />
+              <span className="max-w-[180px] truncate" title={inputPath}>
+                {inputPath.split(/[\\/]/).pop()}
+              </span>
+              <button
+                type="button"
+                aria-label="移除已上传文件"
+                title="移除该文件，发送任务时不再携带"
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground"
+                onClick={() => onInputPathChange('')}
+              >
+                ×
+              </button>
+            </span>
+          ) : null}
         </div>
         {showSecondary && !isGeneral ? (
           <div className="flex items-center gap-2 px-3.5 pb-1.5">

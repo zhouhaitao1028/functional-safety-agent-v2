@@ -1,32 +1,50 @@
 import { useEffect, useState } from 'react'
+import type { StreamProgress } from '@/hooks/use-event-stream'
 
-// 确定性任务无法精确测量进度，按预估时长做平滑动画：
+// 没有真实进度信号的任务（如接口快任务）按预估时长做平滑动画：
 // 前快后慢（ease-out），最多走到 99%，等真实结果到达后由父级卸载
 const ESTIMATED_DURATION_MS = 90000
 
-export function TaskProgress({ active }: { active: boolean }) {
-  const [pct, setPct] = useState(0)
+export function TaskProgress({
+  active,
+  progress,
+}: {
+  active: boolean
+  progress?: StreamProgress | null
+}) {
+  const [elapsedPct, setElapsedPct] = useState(0)
 
   useEffect(() => {
     if (!active) {
-      setPct(0)
+      setElapsedPct(0)
       return
     }
     const start = Date.now()
     const timer = setInterval(() => {
       const t = Math.min((Date.now() - start) / ESTIMATED_DURATION_MS, 1)
       const eased = 1 - Math.pow(1 - t, 2)
-      setPct(Math.min(eased * 100, 99))
+      setElapsedPct(Math.min(eased * 100, 99))
     }, 120)
     return () => clearInterval(timer)
   }, [active])
 
   if (!active) return null
 
+  // 有真实轮次就按轮次走，没有再退回时间动画（不再假装精确）
+  const realPct =
+    progress && progress.maxRounds > 0
+      ? Math.min(99, Math.max(3, Math.round((progress.round / progress.maxRounds) * 100)))
+      : null
+  const pct = realPct ?? elapsedPct
+  const label =
+    progress && realPct != null
+      ? `任务执行进度 · 第 ${progress.round}/${progress.maxRounds} 轮`
+      : '任务执行进度'
+
   return (
     <div className="rounded-xl border bg-card px-4 py-3 animate-fade-up">
       <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-        <span>任务执行进度</span>
+        <span>{label}</span>
         <span className="font-medium tabular-nums text-foreground/70">
           {Math.round(pct)}%
         </span>
@@ -45,6 +63,11 @@ export function TaskProgress({ active }: { active: boolean }) {
           </span>
         </div>
       </div>
+      {progress?.action ? (
+        <div className="mt-1.5 truncate text-[11px] text-muted-foreground/80" title={progress.action}>
+          {progress.action}
+        </div>
+      ) : null}
     </div>
   )
 }

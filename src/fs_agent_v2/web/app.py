@@ -29,6 +29,7 @@ from .. import __version__
 from ..errors import ContractError, FunctionalSafetyError
 from ..knowledge import StageCatalog
 from ..knowledge.index import KnowledgeIndex
+from ..knowledge.parsers import parse_asset
 from ..knowledge.wiki import WikiBuilder
 from ..model import OpenAICompatibleChatClient
 from ..orchestration import (
@@ -377,7 +378,7 @@ _SSR_LARK_WRITE_MARKERS = (
 )
 _SSR_TOOL_TIMEOUT_SECONDS = 180
 _SSR_TOOL_OUTPUT_LIMIT = 4000
-_SSR_MAX_TOOL_ROUNDS = 32
+_SSR_MAX_TOOL_ROUNDS = 48
 
 _SSR_TOOL_DEFINITIONS = [
     {
@@ -504,6 +505,19 @@ def _ssr_offline_inventory(offline_dir: Path) -> str:
     """运行时扫描离线数据区，生成实际文件清单（提示词不写死版本化文件名）。"""
     names = sorted(p.name for p in offline_dir.glob("*.xlsx"))
     return "、".join(names) if names else "（空：无任何 xlsx，查表与写入均无法执行）"
+
+
+def _read_ssr_input_file(path_str: str, limit: int = 12000) -> str:
+    """把用户指定的输入文件（docx/xlsx/txt/md/json）读成纯文本，作改写原材料。"""
+    path = Path(path_str)
+    if not path.is_file():
+        return ""
+    try:
+        sections = parse_asset(path)
+    except Exception:  # noqa: BLE001 - 读取失败不阻断任务，退回纯文本请求
+        return ""
+    text = "\n".join(section.text for section in sections if section.text.strip())
+    return text[:limit]
 
 
 def _truncate_tool_output(text: str, limit: int = _SSR_TOOL_OUTPUT_LIMIT) -> str:
@@ -1353,6 +1367,29 @@ def create_app(
         def run_ssr_rewrite_flow() -> dict:
             """SSR需求描述改写：技能规范驱动的模型执行，产出改写方案落盘。"""
             request_text = body.request.strip()
+            # 输入文件：显式路径 > 消息文本里出现的本地路径。
+            # xlsx 视为「用户自己的 SSR 工作簿」→ 拷进数据区作为本次写入目标；
+            # docx/txt/md 等读出文本内容拼进请求当改写原材料
+            offline_dir = project_dir / "data" / _SSR_OFFLINE_IO_DIRNAME
+            supplied_path = _clean_input_path(body.input_path or "")
+            if not supplied_path:
+                extracted = _extract_paths_from_text(body.request)
+                supplied_path = extracted[0] if extracted else ""
+            uploaded_workbook = ""
+            file_content = ""
+            if supplied_path and Path(supplied_path).is_file():
+                if supplied_path.lower().endswith((".xlsx", ".xlsm")):
+                    stamp = f"{datetime.now():%Y%m%d_%H%M%S}"
+                    target = offline_dir / f"用户上传_{stamp}_{Path(supplied_path).name}"
+                    shutil.copy2(supplied_path, target)
+                    uploaded_workbook = target.name
+                else:
+                    file_content = _read_ssr_input_file(supplied_path)
+            if file_content:
+                request_text = (
+                    f"{request_text}\n\n"
+                    f"【输入文件 {supplied_path} 的内容】\n{file_content}"
+                ).strip()
             if not request_text or request_text == "生成软件接口总览表":
                 message = (
                     "请提供要改写的内容：直接给一批 TSR ID"
@@ -1499,7 +1536,6 @@ def create_app(
                     engine, definition["agent_id"], body.model
                 )
                 # 离线表格数据区：<仓库根>/data/offline_io/（project_dir 即仓库根）
-                offline_dir = project_dir / "data" / _SSR_OFFLINE_IO_DIRNAME
                 inventory = _ssr_offline_inventory(offline_dir)
                 messages = [
                     {
@@ -1527,6 +1563,11 @@ def create_app(
                             "SKILL.md 提到的 ~/.aily/workspace/offline_io 是原作者"
                             "机器的路径，本机不存在，不要去任何其他目录（含用户主目录）"
                             "搜索表格，直接用相对路径即可；\n"
+                            "效率要求（必须遵守）：run_python 每次调用要在一个脚本里"
+                            "完成一整套动作（load→查询/修改→save→回读→print 汇总），"
+                            "严禁一轮只 load 一个工作簿什么都不干；同一份表格、同一个"
+                            "信息绝不重复查询，前面工具结果里已有的数据直接复用；"
+                            "读规范用 read_skill_file 一份一次，读完就动手，不要反复读；\n"
                             "3) 准入门限（TSR 18 项 + SSR 撰写 6 项）不过不硬改，退回或标黄"
                             "写疑问；\n"
                             "4) 落位：按 TSR ID 前缀与打勾列定页/系列/编号（查输出物 A 列"
@@ -1541,6 +1582,18 @@ def create_app(
                             "sheet（42 列，以实际表头为准、不套 27 列；用户发单条临时改写"
                             "需求时用它，不查正式表存量、不单独建文件）；新行与已有内容"
                             "隔空一行；写后必须用 run_python 回读验证（行列、值、空行）；\n"
+                            + (
+                                "★ 本次用户上传了自己的 SSR 工作簿「"
+                                + uploaded_workbook
+                                + "」（已在数据区内）：所有改写写入"
+                                "（需求页/临时改写 sheet/ChangeLog）都写这份文件，"
+                                "不要写 ConfigCheck-1111；写入前先读它的 sheet 列表"
+                                "与表头，按它的实际结构落位，没有对应 sheet 时"
+                                "在该工作簿末尾新建「临时改写」sheet；\n"
+                                if uploaded_workbook
+                                else ""
+                            )
+                            + (
                             "6) 交付：全部完成后停止调用工具，输出 Markdown 表格逐行汇报"
                             "（每行：TSR ID→SSR ID、写入位置(页/sheet+行号)、需求描述摘要、"
                             "安全状态、处理说明），并明示标黄待确认与存量冲突项；"
@@ -1550,8 +1603,12 @@ def create_app(
                             "不运行；绝不编造写入成功，失败环节如实说明。\n"
                             f"今天是 {datetime.now():%Y-%m-%d}（以本机系统时间为准）："
                             "ChangeLog 的变更日期、B 列变更记录的 YYMMDD 都必须用"
-                            "这个真实日期，不要猜、不要沿用旧行日期。\n\n"
+                            "这个真实日期，不要猜、不要沿用旧行日期；"
+                            "ChangeLog 的变更日期单元格必须写成文本字符串"
+                            "（如 '2026-12-24'，与表内既有行格式一致），"
+                            "禁止写成 datetime 日期类型（列宽不够会显示成 ####）；\n\n"
                             f"{skill_block}"
+                            )
                         ),
                     },
                     {
@@ -1574,14 +1631,15 @@ def create_app(
                 tool_trace: list[str] = []
                 for _round in range(_SSR_MAX_TOOL_ROUNDS):
                     remaining = _SSR_MAX_TOOL_ROUNDS - _round
-                    if remaining <= 6:
+                    if remaining <= 8:
                         messages.append(
                             {
                                 "role": "user",
                                 "content": (
                                     f"工具预算仅剩 {remaining} 轮：请立即收敛，"
-                                    "基于已有信息完成必要的写入与回读，"
-                                    "然后停止调用工具、输出最终表格汇报。"
+                                    "基于已有信息用最少的 run_python 完成必要的"
+                                    "写入与回读（没有写完的条目直接放弃并在汇报中"
+                                    "如实说明），然后停止调用工具、输出最终表格汇报。"
                                 ),
                             }
                         )
@@ -1650,6 +1708,19 @@ def create_app(
                                 "content": result[:8000],
                             }
                         )
+                    # 真实进度上报：前端进度条按轮次实时走，不再靠时间动画模拟
+                    if tool_trace:
+                        engine.execution.record_event(
+                            project_id,
+                            "quick_task_progress",
+                            {
+                                "stage": "tool_running",
+                                "operation": "ssr_requirement_rewrite",
+                                "round": _round + 1,
+                                "max_rounds": _SSR_MAX_TOOL_ROUNDS,
+                                "action": tool_trace[-1][:160],
+                            },
+                        )
                 content = final_content
                 print(
                     "[ssr-loop] rounds=" + str(_round + 1) + " trace: " + " | ".join(tool_trace),
@@ -1701,12 +1772,16 @@ def create_app(
                 f"SSR改写汇报_{datetime.now():%Y%m%d_%H%M%S}.md"
             )
             artifact_path.write_text(content, encoding="utf-8")
-            # 输出物工作簿随交付：复制 ConfigCheck 到 ssr_outputs，
-            # 飞书自动回传文件、网页端可下载（服务上云后用户拿不到本地盘）
+            # 输出物工作簿随交付：把本次写入的工作簿复制到 ssr_outputs，
+            # 飞书自动回传文件、网页端可下载（服务上云后用户拿不到本地盘）。
+            # 用户上传了自己工作簿时优先回传它，否则回传 ConfigCheck
             workbook_artifact = ""
             try:
-                for cand in sorted(offline_dir.glob("*ConfigCheck*.xlsx")):
-                    if cand.name.startswith("~$"):
+                snapshot_sources = (
+                    [offline_dir / uploaded_workbook] if uploaded_workbook else []
+                ) + sorted(offline_dir.glob("*ConfigCheck*.xlsx"))
+                for cand in snapshot_sources:
+                    if not cand.is_file() or cand.name.startswith("~$"):
                         continue
                     stamp = f"{datetime.now():%Y%m%d_%H%M%S}"
                     dest = outputs_dir / f"SSR改写结果_{stamp}{cand.suffix}"
