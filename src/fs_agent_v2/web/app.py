@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from .. import __version__
+from ..agents.registry import find_skill_dir
 from ..errors import ContractError, FunctionalSafetyError
 from ..knowledge import StageCatalog
 from ..knowledge.index import KnowledgeIndex
@@ -498,7 +499,10 @@ def _ssr_complete_with_retry(client: object, messages: list, tools: list, attemp
 
 
 def _ssr_skill_dir(project_dir: Path) -> Path:
-    return (project_dir / "skills" / _SSR_SKILL_DIRNAME).resolve()
+    nested = find_skill_dir(project_dir / "skills", _SSR_SKILL_DIRNAME)
+    if nested is None:
+        raise ContractError(f"missing skill package: {_SSR_SKILL_DIRNAME}")
+    return nested.resolve()
 
 
 def _ssr_offline_inventory(offline_dir: Path) -> str:
@@ -788,7 +792,14 @@ def create_app(
     @app.get("/api/knowledge/traceability")
     async def knowledge_traceability():
         """追溯确认线的知识供给：契约 skill + 确定性工具清单（零臆想层）。"""
-        skill_path = project_dir / "skills" / "fusa-software-interface-traceability" / "SKILL.md"
+        skill_dir = find_skill_dir(
+            project_dir / "skills", "fusa-software-interface-traceability"
+        )
+        skill_path = (
+            skill_dir / "SKILL.md"
+            if skill_dir is not None
+            else project_dir / "skills" / "fusa-software-interface-traceability" / "SKILL.md"
+        )
         skill: dict = {"name": "fusa-software-interface-traceability", "description": "", "source_path": "", "body": ""}
         if skill_path.is_file():
             raw = skill_path.read_text(encoding="utf-8")
@@ -1083,7 +1094,7 @@ def create_app(
         try:
             # 基础能力小工具循环（最多 3 轮）：仅 run_python，供天气等实时查询
             _chat_dir = project_dir / "data" / _SSR_OFFLINE_IO_DIRNAME
-            _chat_skill = project_dir / "skills" / _SSR_SKILL_DIRNAME
+            _chat_skill = _ssr_skill_dir(project_dir)
             reply: dict = {}
             for _ in range(3):
                 reply = await run_in_threadpool(client.complete, messages, _CHAT_TOOL_DEFS)

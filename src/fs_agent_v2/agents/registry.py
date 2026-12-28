@@ -96,6 +96,23 @@ class StoredSkill:
     instructions: str
 
 
+def find_skill_dir(skill_root: Path, skill_id: str) -> Path | None:
+    """在 skills/ 下定位技能目录：平铺优先，其次 stage 子目录（一级嵌套）。
+
+    技能可按阶段归档到 skills/stage-<phase>/<skill_id>/，skill_id 全仓库唯一；
+    同名出现在多个 stage 下属于配置错误，立即报 ContractError。
+    """
+    flat = skill_root / skill_id
+    if (flat / "SKILL.md").is_file():
+        return flat
+    matches = sorted(
+        path.parent for path in skill_root.glob(f"*/{skill_id}/SKILL.md")
+    )
+    if len(matches) > 1:
+        raise ContractError(f"ambiguous skill id across stages: {skill_id}")
+    return matches[0] if matches else None
+
+
 class AgentRegistry:
     """Loads business capabilities independently from orchestration and providers."""
 
@@ -246,6 +263,9 @@ class AgentRegistry:
         local = self.root / agent_id / "skills" / skill_id / "SKILL.md"
         if local.is_file():
             return local
+        nested = find_skill_dir(self.skill_root, skill_id)
+        if nested is not None:
+            return nested / "SKILL.md"
         return self.skill_root / skill_id / "SKILL.md"
 
     def skill_documents_for_definition(
